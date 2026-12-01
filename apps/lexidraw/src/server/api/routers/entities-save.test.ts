@@ -20,6 +20,9 @@ const db = await installServerRuntime();
 mock.module("workflow/api", () => ({ start: async () => ({}) }));
 const { entityRouter } = await import("~/server/api/routers/entities");
 const { documentRouter } = await import("~/server/api/routers/documents");
+const { markdownToEditorState } = await import("~/server/documents/markdown");
+const documentContent = (text: string) =>
+  JSON.stringify(markdownToEditorState(text));
 
 const OWNER = "esave_owner";
 const READ_AT = new Date("2026-09-01T00:00:00.000Z");
@@ -44,7 +47,7 @@ beforeAll(async () => {
   await db.insert(schema.entities).values({
     id: "esave_doc",
     title: "esave_doc",
-    elements: "read",
+    elements: documentContent("Read"),
     entityType: "document",
     userId: OWNER,
     publicAccess: PublicAccess.PRIVATE,
@@ -63,21 +66,22 @@ async function stored(id: string) {
 
 describe("a browser save carries the revision it was made over", () => {
   test("a save over a revision that has moved on is refused, and stores nothing", async () => {
+    const newer = documentContent("Written elsewhere");
     const first = await caller.save({
       id: "esave_doc",
-      elements: "written elsewhere",
+      elements: newer,
       ifUnmodifiedSince: READ_AT.toISOString(),
     });
     expect(first.updatedAt.getTime()).toBeGreaterThan(READ_AT.getTime());
 
     const stale = caller.save({
       id: "esave_doc",
-      elements: "typed over the old revision",
+      elements: documentContent("Typed over the old revision"),
       ifUnmodifiedSince: READ_AT.toISOString(),
     });
     await expect(stale).rejects.toBeInstanceOf(TRPCError);
     await expect(stale).rejects.toMatchObject({ code: "CONFLICT" });
-    expect(await stored("esave_doc")).toBe("written elsewhere");
+    expect(await stored("esave_doc")).toBe(newer);
   });
 });
 

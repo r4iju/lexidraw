@@ -1,12 +1,6 @@
 import { afterAll, expect, mock, test } from "bun:test";
 import { act } from "react";
 import { installDom, render, click, button } from "~/test/dom";
-installDom();
-const originalFormData = globalThis.FormData;
-globalThis.FormData = window.FormData;
-afterAll(() => {
-  globalThis.FormData = originalFormData;
-});
 import { DeviceAgentView } from "./device-view";
 test("device form rejects blank, nonstring and oversized UTF8 prompt with visible validation and admits bounded DOM input", async () => {
   const starts: string[] = [];
@@ -122,6 +116,12 @@ const { DeviceAgentDocuments } = await import("~/server/entities/device-agent");
 const { createDeviceAgentRouter } = await import(
   "~/server/api/routers/device-agent"
 );
+installDom();
+const originalFormData = globalThis.FormData;
+globalThis.FormData = window.FormData;
+afterAll(() => {
+  globalThis.FormData = originalFormData;
+});
 await db
   .insert(schema.users)
   .values({ id: "alice", name: "Alice", email: "panel@fixture.test" });

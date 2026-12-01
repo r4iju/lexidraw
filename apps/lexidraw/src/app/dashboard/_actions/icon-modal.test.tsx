@@ -11,7 +11,6 @@ import * as schema from "@packages/drizzle/drizzle-schema";
 import { GeneratedImages } from "~/server/entities/generated-images";
 import { PublicAccess } from "@packages/types";
 import { fixtureImage } from "~/test/image-fixture";
-installDom();
 await installServerRuntime();
 const db = await createTestDatabase();
 const { findEntityWith, findReadableFacts } = await import(
@@ -21,6 +20,7 @@ const { createImagePowerRouter } = await import(
   "~/server/api/routers/image-power"
 );
 const { entityRouter } = await import("~/server/api/routers/entities");
+installDom();
 // Synthetic authenticated request context omits host-only request fields.
 const context = {
   drizzle: db,

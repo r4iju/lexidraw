@@ -11,7 +11,7 @@
     "lint": "bun scripts/check-design-tokens.ts && bun x @biomejs/biome check .",
     "test:ts": "tsgo --noEmit",
     "start": "next start --hostname 0.0.0.0 --port 3025",
-    "test": "node --test scripts/check-build-env.mjs scripts/check-workflow-fetch.mjs && bun test",
+    "test": "node --test scripts/check-build-env.mjs scripts/check-workflow-fetch.mjs && bun run scripts/test.ts",
     "openapi:fixture": "bun --preload ./src/test/stub-env.ts ./src/test/write-openapi-copies.ts"
   },
   "dependencies": {
