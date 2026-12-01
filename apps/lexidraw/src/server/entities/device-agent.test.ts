@@ -103,6 +103,11 @@ test("synthetic image tool uses the existing bounded upload before an idempotent
     await generateSQLiteDrizzleJson(schema as never),
   ))
     await client.execute(sql);
+  await client.executeMultiple(
+    await Bun.file(
+      "../../packages/drizzle/drizzle/0033_generated_image_cleanup_cursor.sql",
+    ).text(),
+  );
   const db = drizzle(client, { schema });
   await db
     .insert(schema.users)

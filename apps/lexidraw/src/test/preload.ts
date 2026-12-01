@@ -9,9 +9,8 @@ import { JSDOM } from "jsdom";
 /**
  * react-dom and Radix decide once, when first imported, whether there is a
  * document: react-dom picks its input events, Radix whether layout effects
- * run. Every test file shares one process, so whichever file imported them
- * first decided for all. They are loaded here, with a document, before any
- * test file, and the document is taken away again.
+ * run. They are loaded here, with a document, before a test file can import
+ * them, and the document is taken away again.
  */
 const dom = new JSDOM("<!doctype html><html><body></body></html>");
 const globals = globalThis as Record<string, unknown>;

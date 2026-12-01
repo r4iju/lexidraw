@@ -77,9 +77,9 @@ test("Apple lifecycle is labelled separately from web checkout with one shared a
   expect(html).not.toContain("live purchase");
 });
 
-installDom();
 const db = await installServerRuntime();
 const { createProRouter } = await import("~/server/api/routers/pro");
+installDom();
 test("mounted billing uses authoritative actions for Apple, stale subscriptions and public accounts", async () => {
   const client = createClient({ url: ":memory:" });
   for (const file of [

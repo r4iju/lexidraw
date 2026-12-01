@@ -536,7 +536,7 @@ test("authenticated duplicate execution charges persisted completion once even w
   }
 }, 10000);
 
-test("authenticated replay releases cancellation after claim but before a paid attempt, including revoked queued work", async () => {
+test("authenticated replay does not redispatch cancelled work and the worker releases it before a paid attempt", async () => {
   let calls = 0;
   const f = await operationFixture(async () => {
     calls++;
@@ -569,6 +569,11 @@ test("authenticated replay releases cancellation after claim but before a paid a
       await caller.text({ idempotencyKey: "before-cancel", text: "hello" }),
     ).toMatchObject({
       id: op.id,
+      state: "running",
+      cancel_requested: 1,
+      charged: 0,
+    });
+    expect(await f.executor.execute("alice", op.id, "hello")).toMatchObject({
       state: "cancelled",
       charged: 0,
     });

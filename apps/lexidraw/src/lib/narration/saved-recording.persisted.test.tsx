@@ -2,11 +2,11 @@ import { expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AudioPlayerProps } from "../../components/ui/audio-player";
 import { projectSavedRecording } from "./saved-recording";
-const sources: AudioPlayerProps[] = [];
+const sources: Pick<AudioPlayerProps, "src" | "autoPlay">[] = [];
 mock.module("~/components/ui/audio-player", () => ({
-  AudioPlayer: (props: AudioPlayerProps) => {
-    sources.push(props);
-    return <span data-source={props.src} />;
+  AudioPlayer: ({ src, autoPlay }: AudioPlayerProps) => {
+    sources.push({ src, autoPlay });
+    return <span data-source={src} />;
   },
 }));
 const { SavedRecordingPlayback } = await import(
@@ -155,12 +155,11 @@ test("modern converted content fully reopens with tags after two actual headless
       [1, 2].map(() => ({
         src: "https://example.invalid/saved.mp3",
         autoPlay: false,
-        className: "min-w-xs",
       })),
     );
     for (const markup of markups) {
       expect(markup).toContain("Legacy hello");
-      expect(markup).toContain("Existing saved recording");
+      expect(markup).toContain('aria-label="Saved recording"');
       expect(markup).not.toContain("could not be read safely");
     }
     expect(

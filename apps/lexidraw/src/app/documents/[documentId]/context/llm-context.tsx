@@ -173,7 +173,7 @@ export function LLMProvider(props: LLMProviderProps) {
       {props.chatRuntime ? (
         <RuntimeProvider {...props} runtime={props.chatRuntime} />
       ) : (
-        <SelectedRuntimeProvider {...props} key={props.documentId} />
+        <SelectedRuntimeProvider key={props.documentId} {...props} />
       )}
     </>
   );
@@ -182,8 +182,8 @@ function SelectedRuntimeProvider(props: LLMProviderProps) {
   const account = useSession();
   return (
     <AccountRuntimeProvider
-      {...props}
       key={JSON.stringify([account.data?.user.id, props.documentId])}
+      {...props}
       authenticated={account.status === "authenticated"}
     />
   );

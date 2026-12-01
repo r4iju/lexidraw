@@ -373,7 +373,11 @@ describe("the MCP endpoint", () => {
     expect(value.issues[0].path).toBeDefined();
     // `data` is there whether or not a precondition was involved, so reading
     // `currentUpdatedAt` never has to test for the key first.
-    expect(value.data).toEqual({ currentUpdatedAt: null, candidates: null });
+    expect(value.data).toEqual({
+      currentUpdatedAt: null,
+      candidates: null,
+      proNonAcceptance: null,
+    });
     // What the REST adapter puts on `data` about this server stays here.
     expect(value.data.stack).toBeUndefined();
     expect(value.data.httpStatus).toBeUndefined();
@@ -588,7 +592,7 @@ describe("the MCP endpoint", () => {
     expect(body).toEqual({
       message: "Missing API token; send Authorization: Bearer lxd_...",
       code: "UNAUTHORIZED",
-      data: { currentUpdatedAt: null, candidates: null },
+      data: { currentUpdatedAt: null, candidates: null, proNonAcceptance: null },
     });
   });
 

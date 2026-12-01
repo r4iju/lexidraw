@@ -20,17 +20,16 @@ servers and package scripts through `prun`, never directly on the Mac.
 - Browser tests: install Playwright's own browser once with
   `prun packages/drawing-widget/node_modules/.bin/playwright install chromium-headless-shell`
   (not `bun x playwright`, which fetches a newer version). The image ships
-  Chromium's system libraries, and the `packages/drawing-widget` tests pass.
+  Chromium's system libraries. If Puppeteer's browser is missing, run
+  `prun apps/render-html-worker/node_modules/.bin/puppeteer browsers install chrome`.
+- Run the Lexidraw suite through its `test` package script so each file gets
+  its own process. The render worker's `test` package script configures Chrome
+  for the runner's container.
 
 Known gaps (2026-10-26):
 
 - `apps/ios` stays on the Mac: its `test` and UI scripts need Xcode, `swift`
   and simulators.
-- 13 of 38 tests in `apps/render-html-worker` fail: Puppeteer's Chrome starts,
-  then exits with `chrome_crashpad_handler: --database is required`.
-- The full `@apps/lexidraw` test run has about 280 failures in the
-  container. The files sampled pass on their own, so this looks like
-  cross-file interference. It has not been compared with a run on the Mac.
 - `lint` fails on two existing design-token findings in
   `apps/lexidraw/src/app/settings/`.
 

@@ -8,6 +8,8 @@ import { installServerRuntime } from "~/test/server-runtime";
 const db = await installServerRuntime();
 mock.module("workflow/api", () => ({ start: async () => ({}) }));
 const { entityRouter } = await import("~/server/api/routers/entities");
+const { markdownToEditorState } = await import("~/server/documents/markdown");
+const documentContent = JSON.stringify(markdownToEditorState("Move me"));
 
 const OWNER = "emove_owner";
 const EDITOR = "emove_editor";
@@ -33,7 +35,7 @@ const row = (
 ) => ({
   id,
   title: id,
-  elements: "{}",
+  elements: entityType === "document" ? documentContent : "{}",
   entityType,
   userId,
   parentId,
@@ -98,7 +100,7 @@ describe("moving a file checks where it goes", () => {
       owner.update({ id: "emove_doc", parentId }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(
-      owner.save({ id: "emove_doc", elements: "{}", parentId }),
+      owner.save({ id: "emove_doc", elements: documentContent, parentId }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(await parentOf("emove_doc")).toBe("emove_home");
   });
@@ -126,7 +128,7 @@ describe("moving a file checks where it goes", () => {
     expect(await parentOf("emove_doc")).toBeNull();
     await owner.save({
       id: "emove_doc",
-      elements: "{}",
+      elements: documentContent,
       parentId: "emove_inner",
     });
     expect(await parentOf("emove_doc")).toBe("emove_inner");
