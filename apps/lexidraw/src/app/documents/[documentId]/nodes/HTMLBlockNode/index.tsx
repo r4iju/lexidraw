@@ -370,15 +370,17 @@ function RunningBlock({
     };
     const resized = () => {
       const root = element?.contentDocument?.documentElement;
-      if (!page || !root) return;
+      if (cancelled || !fitting || !page || !root) return;
+      if (page.innerWidth !== width) {
+        width = page.innerWidth;
+        refit();
+        return;
+      }
       // The frame took the height it asked for and the content still overflows
       // it, so the content follows the frame's height (`100vh`) and growing
       // again would only chase it.
       if (page.innerHeight === tallest && root.scrollHeight > tallest)
         fitting = false;
-      if (page.innerWidth === width) return;
-      width = page.innerWidth;
-      refit();
     };
     const start = async () => {
       const body = element?.contentDocument?.body;
