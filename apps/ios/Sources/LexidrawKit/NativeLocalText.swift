@@ -215,6 +215,8 @@ extension LocalTextModel {
 private func localTextError(_ error: any Error) -> LocalTextError {
   if let error = error as? LocalTextError { return error }
   if error is CancellationError { return .cancelled }
+  // Swift 6.4 ships with the Xcode 27 SDKs that declare these error types.
+  #if compiler(>=6.4)
   if #available(iOS 27, macOS 27, *) {
     if let error = error as? LanguageModelError {
       switch error {
@@ -228,6 +230,7 @@ private func localTextError(_ error: any Error) -> LocalTextError {
     }
     if error is SystemLanguageModel.Error { return .unavailable(.modelNotReady) }
   }
+  #endif
   if #available(iOS 26, macOS 26, *), let error = error as? LanguageModelSession.GenerationError {
     switch error {
     case .exceededContextWindowSize: return .contextLimit
