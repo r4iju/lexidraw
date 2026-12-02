@@ -29,7 +29,7 @@ function backoff(response: Response, attempt: number) {
 
 /**
  * A block's saved-state preview, or why there is none: its own script failed
- * (the author can fix it) or the renderer could not capture it (Run still works).
+ * (the author can fix it) or the renderer could not capture it (the block still runs).
  */
 export type BlockCapture =
   | { status: "ready"; data: string; scale: number }
@@ -38,7 +38,8 @@ export type BlockCapture =
 const UNAVAILABLE = {
   status: "failed",
   reason: "unavailable",
-  message: "Saved-state preview unavailable. Run the block to use it.",
+  message:
+    "Saved-state preview unavailable. The interactive block still works.",
 } as const;
 
 export async function captureBlock(
