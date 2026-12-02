@@ -19,6 +19,11 @@ import { useParams } from "next/navigation";
 import { api } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 import { useHTMLBlockPreviews } from "../HTMLBlockPreviews";
+/**
+ * The tallest a running block grows to fit its content. Content sized by the
+ * frame's own height (`100vh` plus padding) would otherwise grow without end.
+ */
+const TALLEST = 2000;
 export class HTMLBlockNode extends HeadlessHTMLBlockNode {
   $config() {
     return this.config("html-block", { extends: HeadlessHTMLBlockNode });
@@ -147,6 +152,7 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
         current.data.block.revision !== block.revision));
   const latestAttempt = useRef(0);
   const [diverged, setDiverged] = useState(false);
+  const [contentHeight, setContentHeight] = useState(0);
   // A theme change remounts the running instance at its saved starting state.
   const [instanceTheme, setInstanceTheme] = useState(theme);
   if (theme !== instanceTheme) {
@@ -219,9 +225,18 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
         className="relative overflow-hidden"
         style={
           // An exported preview was captured at paper width, so it keeps that shape in any column.
-          supplied === null
-            ? { height: block.height }
-            : { aspectRatio: `${snapshot?.width ?? 800} / ${block.height}` }
+          supplied !== null
+            ? { aspectRatio: `${snapshot?.width ?? 800} / ${block.height}` }
+            : // A running block fits its content, so it never scrolls inside the page. It
+              // keeps at least the saved height, which its preview was captured at.
+              run.phase === "running" && !invalidated
+              ? {
+                  height: Math.min(
+                    TALLEST,
+                    Math.max(block.height, contentHeight),
+                  ),
+                }
+              : { height: block.height }
         }
       >
         {run.phase === "running" && !invalidated && supplied === null ? (
@@ -231,6 +246,7 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
             theme={theme ?? "light"}
             backdrop={image}
             onDiverge={() => setDiverged(true)}
+            onContentHeight={setContentHeight}
           />
         ) : image ? (
           image
@@ -292,6 +308,7 @@ function RunningBlock({
   theme,
   backdrop,
   onDiverge,
+  onContentHeight,
 }: {
   block: SavedHTMLBlock;
   theme: HTMLBlockTheme;
@@ -299,6 +316,8 @@ function RunningBlock({
   backdrop: ReactNode;
   /** The reader changed the block, or it failed: either way it left its saved starting state. */
   onDiverge: () => void;
+  /** The height the block's page lays its content out at, in whole layout pixels. */
+  onContentHeight: (height: number) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<
@@ -307,11 +326,15 @@ function RunningBlock({
     | { status: "failed"; message: string }
   >({ status: "loading" });
   const reportDiverged = useEffectEvent(() => onDiverge());
+  const reportHeight = useEffectEvent((height: number) =>
+    onContentHeight(height),
+  );
   // The iframe DOM and interpreter are external resources disposed on restart or source change.
   useEffect(() => {
     let cancelled = false;
     let begun = false;
     let running: { dispose(): void } | undefined;
+    let layout: ResizeObserver | undefined;
     const diverge = (event?: Event) => {
       // Moving focus through the block with Tab changes nothing in it.
       if (event?.type === "keydown" && (event as KeyboardEvent).key === "Tab")
@@ -329,6 +352,15 @@ function RunningBlock({
         );
         if (cancelled) return;
         prepareHTML(body, block.html);
+        // Only the block's own window reports layout in its document.
+        const page = element?.contentWindow as typeof globalThis | null;
+        const content = body.ownerDocument.documentElement;
+        if (page?.ResizeObserver) {
+          layout = new page.ResizeObserver(() =>
+            reportHeight(Math.ceil(content.getBoundingClientRect().height)),
+          );
+          layout.observe(content);
+        }
         for (const type of ["input", "change", "click", "keydown"])
           body.addEventListener(type, diverge, { capture: true });
         const interpreter = await startHTMLBlock(body, block, (message) => {
@@ -361,6 +393,7 @@ function RunningBlock({
     return () => {
       cancelled = true;
       element?.removeEventListener("load", loaded);
+      layout?.disconnect();
       running?.dispose();
     };
   }, [block]);

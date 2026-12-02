@@ -180,3 +180,57 @@ test("a block that cannot start says why and offers to try again", async () => {
   expect(document.querySelector("iframe")).not.toBeNull();
   await view.unmount();
 });
+
+test("a running block's frame grows to fit its content, so it never scrolls inside the page", async () => {
+  reads.length = 0;
+  // Each block page reports its content height, as a browser lays it out.
+  let contentHeight = 0;
+  const resized: (() => void)[] = [];
+  class PageResizeObserver {
+    constructor(callback: () => void) {
+      resized.push(callback);
+    }
+    observe(target: Element) {
+      target.getBoundingClientRect = () =>
+        ({ height: contentHeight }) as DOMRect;
+    }
+    disconnect() {}
+  }
+  const frames = window.HTMLIFrameElement.prototype;
+  const contentWindow = Object.getOwnPropertyDescriptor(
+    frames,
+    "contentWindow",
+  );
+  Object.defineProperty(frames, "contentWindow", {
+    configurable: true,
+    get() {
+      const page = contentWindow?.get?.call(this);
+      if (page) page.ResizeObserver = PageResizeObserver;
+      return page;
+    },
+  });
+  async function layOut(height: number) {
+    contentHeight = height;
+    await act(async () => {
+      for (const callback of resized) callback();
+    });
+  }
+  try {
+    const view = await render(<Block />);
+    await scrollNear(true);
+    await settle();
+    const frame = await frameLoads();
+    const box = frame.parentElement as HTMLElement;
+    expect(box.style.height).toBe(`${BLOCK.height}px`);
+
+    await layOut(312.4);
+    expect(box.style.height).toBe("313px");
+    // Content shorter than the saved height keeps the height its preview had.
+    await layOut(200);
+    expect(box.style.height).toBe(`${BLOCK.height}px`);
+    await view.unmount();
+  } finally {
+    if (contentWindow)
+      Object.defineProperty(frames, "contentWindow", contentWindow);
+  }
+});
