@@ -25,4 +25,4 @@ A July 12 Reddit user reports HTML blocks displaying poorly on mobile. Another J
 
 ## Implications for Lexidraw
 
-Notion supports the product precedent of a self-contained interactive document block, and its API documents a sandboxed iframe boundary. It does **not** supply Lexidraw's isolation or snapshot contract. Lexidraw must independently define source preservation, explicit execution, network policy, resource limits, authorization, and revision matching. Native image previews should remain passive and must not imply that interactions or transient state are synchronized.
+Notion supports the product precedent of a self-contained interactive document block, and its API documents a sandboxed iframe boundary. It does **not** supply Lexidraw's isolation or snapshot contract. Lexidraw must independently define source preservation, execution lifecycle, network policy, resource limits, authorization, and revision matching. Native image previews should remain passive and must not imply that interactions or transient state are synchronized.

@@ -8,7 +8,13 @@ import {
 } from "@packages/lexical-nodes";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { useParams } from "next/navigation";
 import { api } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
@@ -23,7 +29,7 @@ export class HTMLBlockNode extends HeadlessHTMLBlockNode {
     );
   }
 }
-function HTMLBlockView({ stored }: { stored: unknown }) {
+export function HTMLBlockView({ stored }: { stored: unknown }) {
   const parsed = SavedHTMLBlockSchema.safeParse(stored);
   if (!parsed.success)
     return <p role="status">HTML block content is unavailable.</p>;
@@ -66,12 +72,38 @@ function useFrameWidth() {
   }, [element]);
   return [setElement, width] as const;
 }
+/**
+ * Whether the block is on or close to the reader's screen. Without an observer
+ * the block counts as near, so it still starts.
+ */
+function useNearScreen() {
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  const [near, setNear] = useState(false);
+  // Scroll position is an external value only an IntersectionObserver reports.
+  useEffect(() => {
+    if (!element) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry) setNear(entry.isIntersecting);
+      },
+      { rootMargin: "200px 0px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [setElement, near] as const;
+}
 function SavedBlock({ block }: { block: SavedHTMLBlock }) {
   const params = useParams<{ documentId?: string; id?: string }>();
   const documentId = params.documentId ?? params.id ?? "";
   const supplied = useHTMLBlockPreviews();
   const theme = useReaderTheme();
   const [frame, width] = useFrameWidth();
+  const [section, near] = useNearScreen();
   const preview = api.htmlBlocks.preview.useQuery(
     {
       id: documentId,
@@ -102,10 +134,10 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
   const current = api.htmlBlocks.get.useQuery(
     { id: documentId, blockId: block.id },
     {
-      enabled: run.phase === "running" && supplied === null,
+      enabled: run.phase === "running" && supplied === null && near,
       retry: false,
       refetchInterval: 5000,
-      staleTime: 0,
+      staleTime: 4000,
     },
   );
   const invalidated =
@@ -114,6 +146,13 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
       (current.data !== undefined &&
         current.data.block.revision !== block.revision));
   const latestAttempt = useRef(0);
+  const [diverged, setDiverged] = useState(false);
+  // A theme change remounts the running instance at its saved starting state.
+  const [instanceTheme, setInstanceTheme] = useState(theme);
+  if (theme !== instanceTheme) {
+    setInstanceTheme(theme);
+    setDiverged(false);
+  }
   const snapshot = supplied?.[block.id] ?? preview.data;
   const matching =
     !invalidated && snapshot?.revision === block.revision
@@ -122,6 +161,7 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
   async function start() {
     const attempt = ++latestAttempt.current;
     setRun({ phase: "starting", attempt });
+    setDiverged(false);
     try {
       const saved = await utils.htmlBlocks.get.fetch(
         { id: documentId, blockId: block.id },
@@ -141,6 +181,20 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
         });
     }
   }
+  // A block starts the first time it comes near the screen and keeps running after.
+  const startable =
+    near && run.phase === "preview" && supplied === null && Boolean(documentId);
+  const startNow = useEffectEvent(() => void start());
+  useEffect(() => {
+    if (startable) startNow();
+  }, [startable]);
+  const footer = invalidated
+    ? { message: "This block changed or access ended. Reload the document." }
+    : run.phase === "failed"
+      ? { message: run.message, action: "Try again" }
+      : run.phase === "running" && diverged
+        ? { action: "Reset" }
+        : null;
   const image =
     matching?.status === "ready" ? (
       <img
@@ -153,6 +207,8 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
     ) : null;
   return (
     <section
+      ref={section}
+      tabIndex={-1}
       id={`html-block-${block.id}`}
       aria-label={block.description}
       className="my-4 w-full overflow-hidden rounded-lg border border-border"
@@ -174,6 +230,7 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
             block={block}
             theme={theme ?? "light"}
             backdrop={image}
+            onDiverge={() => setDiverged(true)}
           />
         ) : image ? (
           image
@@ -185,33 +242,33 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
             className="flex h-full items-center justify-center p-4 text-center text-sm text-muted-foreground"
           >
             {matching?.status === "failed" || preview.isError
-              ? "Saved-state preview unavailable. Run still works."
+              ? "Saved-state preview unavailable."
               : "Preparing saved-state preview…"}
           </p>
         )}
       </div>
-      {supplied === null && (
+      {supplied === null && footer && (
         <div className="flex flex-wrap items-center gap-3 border-t border-border p-3 print:hidden">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={run.phase === "starting"}
-            onClick={() => void start()}
-            aria-label={`${run.phase === "running" ? "Restart" : "Run"} ${block.description}`}
-          >
-            {run.phase === "starting"
-              ? "Starting…"
-              : run.phase === "running"
-                ? "Restart"
-                : "Run"}
-          </Button>
-          <span className="text-sm text-muted-foreground" role="status">
-            {invalidated
-              ? "This block changed or access ended. Reload the document before running it again."
-              : run.phase === "failed"
-                ? run.message
-                : "Interactions are private to this view and reset on restart."}
-          </span>
+          {footer.action && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={(event) => {
+                event.currentTarget
+                  .closest("section")
+                  ?.focus({ preventScroll: true });
+                void start();
+              }}
+              aria-label={`${footer.action}: ${block.description}`}
+            >
+              {footer.action}
+            </Button>
+          )}
+          {footer.message && (
+            <span className="text-sm text-muted-foreground" role="status">
+              {footer.message}
+            </span>
+          )}
         </div>
       )}
     </section>
@@ -234,11 +291,14 @@ function RunningBlock({
   block,
   theme,
   backdrop,
+  onDiverge,
 }: {
   block: SavedHTMLBlock;
   theme: HTMLBlockTheme;
-  /** Shown until the block has started, so pressing Run does not flash an empty frame. */
+  /** Shown until the block has started, so starting does not flash an empty frame. */
   backdrop: ReactNode;
+  /** The reader changed the block, or it failed: either way it left its saved starting state. */
+  onDiverge: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<
@@ -246,11 +306,18 @@ function RunningBlock({
     | { status: "ready" }
     | { status: "failed"; message: string }
   >({ status: "loading" });
+  const reportDiverged = useEffectEvent(() => onDiverge());
   // The iframe DOM and interpreter are external resources disposed on restart or source change.
   useEffect(() => {
     let cancelled = false;
     let begun = false;
     let running: { dispose(): void } | undefined;
+    const diverge = (event?: Event) => {
+      // Moving focus through the block with Tab changes nothing in it.
+      if (event?.type === "keydown" && (event as KeyboardEvent).key === "Tab")
+        return;
+      if (!cancelled) reportDiverged();
+    };
     const element = frame.current;
     const start = async () => {
       const body = element?.contentDocument?.body;
@@ -262,9 +329,12 @@ function RunningBlock({
         );
         if (cancelled) return;
         prepareHTML(body, block.html);
-        const interpreter = await startHTMLBlock(body, block, (message) =>
-          setState({ status: "failed", message }),
-        );
+        for (const type of ["input", "change", "click", "keydown"])
+          body.addEventListener(type, diverge, { capture: true });
+        const interpreter = await startHTMLBlock(body, block, (message) => {
+          setState({ status: "failed", message });
+          diverge();
+        });
         if (cancelled) {
           interpreter.dispose();
           return;
@@ -272,12 +342,13 @@ function RunningBlock({
         running = interpreter;
         setState({ status: "ready" });
       } catch (error) {
-        if (!cancelled)
-          setState({
-            status: "failed",
-            message:
-              error instanceof Error ? error.message : "Block could not start",
-          });
+        if (cancelled) return;
+        diverge();
+        setState({
+          status: "failed",
+          message:
+            error instanceof Error ? error.message : "Block could not start",
+        });
       }
     };
     const loaded = () => void start();
