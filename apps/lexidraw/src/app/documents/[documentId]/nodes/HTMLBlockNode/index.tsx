@@ -160,6 +160,7 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
   if (theme !== instanceTheme) {
     setInstanceTheme(theme);
     setDiverged(false);
+    setFitted(undefined);
   }
   const snapshot = supplied?.[block.id] ?? preview.data;
   const matching =
@@ -333,7 +334,7 @@ function RunningBlock({
   useEffect(() => {
     let cancelled = false;
     let begun = false;
-    let failed = false;
+    let fitting = true;
     let running: { dispose(): void } | undefined;
     let tallest = 0;
     let width = 0;
@@ -341,7 +342,8 @@ function RunningBlock({
     const element = frame.current;
     const page = element?.contentWindow;
     const fail = (message: string) => {
-      failed = true;
+      fitting = false;
+      cancelAnimationFrame(measuring);
       setState({ status: "failed", message });
       diverge();
     };
@@ -351,22 +353,30 @@ function RunningBlock({
         return;
       if (!cancelled) reportDiverged();
     };
-    // Measured only once started, and after what can change the content: a
-    // reader's input, an image decoding, a new width. Never in response to the
-    // frame's own resize, and never shrinking, so CSS that depends on the
-    // frame's height cannot make it grow or bounce on its own.
+    // Measured only once started, and after what can change the content: the
+    // reader's input, pointer or focus, an image decoding, a new width. Never
+    // in response to the frame's own resize, and never shrinking, so CSS that
+    // depends on the frame's height cannot make it bounce.
     const fit = () => {
       measuring = 0;
+      if (cancelled || !fitting) return;
       const height = element?.contentDocument?.documentElement.scrollHeight;
-      if (cancelled || failed || !height || height <= tallest) return;
+      if (!height || height <= tallest) return;
       tallest = height;
       reportFit(height);
     };
     const refit = () => {
-      measuring ||= requestAnimationFrame(fit);
+      if (fitting) measuring ||= requestAnimationFrame(fit);
     };
     const resized = () => {
-      if (!page || page.innerWidth === width) return;
+      const root = element?.contentDocument?.documentElement;
+      if (!page || !root) return;
+      // The frame took the height it asked for and the content still overflows
+      // it, so the content follows the frame's height (`100vh`) and growing
+      // again would only chase it.
+      if (page.innerHeight === tallest && root.scrollHeight > tallest)
+        fitting = false;
+      if (page.innerWidth === width) return;
       width = page.innerWidth;
       refit();
     };
@@ -397,6 +407,9 @@ function RunningBlock({
           "click",
           "keydown",
           "keyup",
+          "pointerover",
+          "focusin",
+          "toggle",
           "load",
         ])
           body.addEventListener(type, refit, { capture: true });
