@@ -6,7 +6,7 @@
   "scripts": {
     "build:reference": "bun reference/build.ts",
     "codegen": "bun codegen/write.ts",
-    "test": "bun test ./codegen ./reference && bun run build:reference && bun run build:generation && swift test",
+    "test": "bun test ./codegen ./reference && bun run build:reference && bun run build:generation && swift test --no-parallel",
     "test:ui": "scripts/test-ui.sh",
     "test:drawing-ui": "scripts/test-drawing-ui.sh",
     "test:browser-ui": "scripts/test-browser-ui.sh",
