@@ -180,3 +180,65 @@ test("a block that cannot start says why and offers to try again", async () => {
   expect(document.querySelector("iframe")).not.toBeNull();
   await view.unmount();
 });
+
+test("a running block's frame grows to fit its content, so it never scrolls inside the page", async () => {
+  reads.length = 0;
+  // Each block page reports its scrollable height, as a browser lays it out.
+  let contentHeight = 0;
+  const frames = window.HTMLIFrameElement.prototype;
+  const contentWindow = Object.getOwnPropertyDescriptor(
+    frames,
+    "contentWindow",
+  );
+  Object.defineProperty(frames, "contentWindow", {
+    configurable: true,
+    get() {
+      const page = contentWindow?.get?.call(this);
+      if (page)
+        Object.defineProperty(page.Element.prototype, "scrollHeight", {
+          configurable: true,
+          get: () => contentHeight,
+        });
+      return page;
+    },
+  });
+  async function interact(height: number) {
+    contentHeight = height;
+    await click(
+      document.querySelector("iframe")?.contentDocument?.getElementById("go"),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+  }
+  try {
+    contentHeight = 300;
+    const view = await render(<Block />);
+    await scrollNear(true);
+    await settle();
+    const frame = await frameLoads();
+    const box = frame.parentElement as HTMLElement;
+    expect(box.style.height).toBe("300px");
+
+    await interact(420);
+    expect(box.style.height).toBe("420px");
+    // Shrinking would hand height back to CSS that depends on it, so the frame keeps its size.
+    await interact(260);
+    expect(box.style.height).toBe("420px");
+    // Past the cap the block scrolls inside rather than taking over the page.
+    await interact(5000);
+    expect(box.style.height).toBe("2000px");
+
+    // Reset starts again from the saved height.
+    contentHeight = 200;
+    await click(button("Reset"));
+    await settle();
+    expect(box.style.height).toBe(`${BLOCK.height}px`);
+    await frameLoads();
+    expect(box.style.height).toBe(`${BLOCK.height}px`);
+    await view.unmount();
+  } finally {
+    if (contentWindow)
+      Object.defineProperty(frames, "contentWindow", contentWindow);
+  }
+});

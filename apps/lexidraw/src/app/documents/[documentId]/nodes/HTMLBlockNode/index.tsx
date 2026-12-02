@@ -19,6 +19,8 @@ import { useParams } from "next/navigation";
 import { api } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 import { useHTMLBlockPreviews } from "../HTMLBlockPreviews";
+/** Content taller than this scrolls inside the block, so no block takes over the page. */
+const TALLEST_FIT = 2000;
 export class HTMLBlockNode extends HeadlessHTMLBlockNode {
   $config() {
     return this.config("html-block", { extends: HeadlessHTMLBlockNode });
@@ -147,11 +149,18 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
         current.data.block.revision !== block.revision));
   const latestAttempt = useRef(0);
   const [diverged, setDiverged] = useState(false);
+  // Each running instance starts at the saved height and grows from there.
+  const instance =
+    run.phase === "running" && !invalidated && supplied === null
+      ? `${run.attempt}:${theme}`
+      : undefined;
+  const [fitted, setFitted] = useState<{ instance: string; height: number }>();
   // A theme change remounts the running instance at its saved starting state.
   const [instanceTheme, setInstanceTheme] = useState(theme);
   if (theme !== instanceTheme) {
     setInstanceTheme(theme);
     setDiverged(false);
+    setFitted(undefined);
   }
   const snapshot = supplied?.[block.id] ?? preview.data;
   const matching =
@@ -219,18 +228,28 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
         className="relative overflow-hidden"
         style={
           // An exported preview was captured at paper width, so it keeps that shape in any column.
-          supplied === null
-            ? { height: block.height }
-            : { aspectRatio: `${snapshot?.width ?? 800} / ${block.height}` }
+          supplied !== null
+            ? { aspectRatio: `${snapshot?.width ?? 800} / ${block.height}` }
+            : {
+                // At least the saved height, which the preview was captured at.
+                height:
+                  instance !== undefined && fitted?.instance === instance
+                    ? Math.min(
+                        TALLEST_FIT,
+                        Math.max(block.height, fitted.height),
+                      )
+                    : block.height,
+              }
         }
       >
-        {run.phase === "running" && !invalidated && supplied === null ? (
+        {instance !== undefined ? (
           <RunningBlock
-            key={`${run.attempt}:${theme}`}
+            key={instance}
             block={block}
             theme={theme ?? "light"}
             backdrop={image}
             onDiverge={() => setDiverged(true)}
+            onFit={(height) => setFitted({ instance, height })}
           />
         ) : image ? (
           image
@@ -292,6 +311,7 @@ function RunningBlock({
   theme,
   backdrop,
   onDiverge,
+  onFit,
 }: {
   block: SavedHTMLBlock;
   theme: HTMLBlockTheme;
@@ -299,6 +319,8 @@ function RunningBlock({
   backdrop: ReactNode;
   /** The reader changed the block, or it failed: either way it left its saved starting state. */
   onDiverge: () => void;
+  /** The tallest scrollable height this instance's page has had, in layout pixels. */
+  onFit: (height: number) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<
@@ -307,18 +329,59 @@ function RunningBlock({
     | { status: "failed"; message: string }
   >({ status: "loading" });
   const reportDiverged = useEffectEvent(() => onDiverge());
+  const reportFit = useEffectEvent((height: number) => onFit(height));
   // The iframe DOM and interpreter are external resources disposed on restart or source change.
   useEffect(() => {
     let cancelled = false;
     let begun = false;
+    let fitting = true;
     let running: { dispose(): void } | undefined;
+    let tallest = 0;
+    let width = 0;
+    let measuring = 0;
+    const element = frame.current;
+    const page = element?.contentWindow;
+    const fail = (message: string) => {
+      fitting = false;
+      cancelAnimationFrame(measuring);
+      setState({ status: "failed", message });
+      diverge();
+    };
     const diverge = (event?: Event) => {
       // Moving focus through the block with Tab changes nothing in it.
       if (event?.type === "keydown" && (event as KeyboardEvent).key === "Tab")
         return;
       if (!cancelled) reportDiverged();
     };
-    const element = frame.current;
+    // Measured only once started, and after what can change the content: the
+    // reader's input, pointer or focus, an image decoding, a new width. Never
+    // in response to the frame's own resize, and never shrinking, so CSS that
+    // depends on the frame's height cannot make it bounce.
+    const fit = () => {
+      measuring = 0;
+      if (cancelled || !fitting) return;
+      const height = element?.contentDocument?.documentElement.scrollHeight;
+      if (!height || height <= tallest) return;
+      tallest = height;
+      reportFit(height);
+    };
+    const refit = () => {
+      if (fitting) measuring ||= requestAnimationFrame(fit);
+    };
+    const resized = () => {
+      const root = element?.contentDocument?.documentElement;
+      if (cancelled || !fitting || !page || !root) return;
+      if (page.innerWidth !== width) {
+        width = page.innerWidth;
+        refit();
+        return;
+      }
+      // The frame took the height it asked for and the content still overflows
+      // it, so the content follows the frame's height (`100vh`) and growing
+      // again would only chase it.
+      if (page.innerHeight === tallest && root.scrollHeight > tallest)
+        fitting = false;
+    };
     const start = async () => {
       const body = element?.contentDocument?.body;
       if (!body || begun) return;
@@ -331,24 +394,31 @@ function RunningBlock({
         prepareHTML(body, block.html);
         for (const type of ["input", "change", "click", "keydown"])
           body.addEventListener(type, diverge, { capture: true });
-        const interpreter = await startHTMLBlock(body, block, (message) => {
-          setState({ status: "failed", message });
-          diverge();
-        });
+        const interpreter = await startHTMLBlock(body, block, fail);
         if (cancelled) {
           interpreter.dispose();
           return;
         }
         running = interpreter;
         setState({ status: "ready" });
+        width = page?.innerWidth ?? 0;
+        fit();
+        for (const type of [
+          "input",
+          "change",
+          "click",
+          "keydown",
+          "keyup",
+          "pointerover",
+          "focusin",
+          "toggle",
+          "load",
+        ])
+          body.addEventListener(type, refit, { capture: true });
+        page?.addEventListener("resize", resized);
       } catch (error) {
         if (cancelled) return;
-        diverge();
-        setState({
-          status: "failed",
-          message:
-            error instanceof Error ? error.message : "Block could not start",
-        });
+        fail(error instanceof Error ? error.message : "Block could not start");
       }
     };
     const loaded = () => void start();
@@ -361,6 +431,8 @@ function RunningBlock({
     return () => {
       cancelled = true;
       element?.removeEventListener("load", loaded);
+      page?.removeEventListener("resize", resized);
+      cancelAnimationFrame(measuring);
       running?.dispose();
     };
   }, [block]);
