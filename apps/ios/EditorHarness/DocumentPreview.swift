@@ -15,7 +15,7 @@ struct DocumentPreview: View {
   @State private var log = ServerLog()
 
   init(access: String) {
-    let log = ServerLog()
+    let log = ServerLog(savesPaused: PreviewScenario.value("EDITOR_SAVE_PAUSED") == "1")
     let server = PreviewServer(access: access.split(separator: ",").map(String.init), log: log)
     let account = Account(
       origin: URL(string: "https://harness.invalid")!, store: PreviewToken(), transport: server)
@@ -36,7 +36,11 @@ struct DocumentPreview: View {
         .toolbar {
           ToolbarItem { NavigationLink("Away") { Text("Away") } }
           ToolbarItem(placement: .bottomBar) {
-            Text(log.operations.joined(separator: " ")).accessibilityIdentifier("server requests")
+            if log.savesPaused {
+              Button("Restore test connection") { log.savesPaused = false }
+            } else {
+              Text(log.operations.joined(separator: " ")).accessibilityIdentifier("server requests")
+            }
           }
         }
     case .failure(let error):
@@ -49,6 +53,11 @@ struct DocumentPreview: View {
 
 @MainActor @Observable final class ServerLog {
   var operations: [String] = []
+  var savesPaused: Bool
+
+  init(savesPaused: Bool = false) {
+    self.savesPaused = savesPaused
+  }
 }
 
 private actor PreviewServer: ClientTransport {
@@ -58,7 +67,6 @@ private actor PreviewServer: ClientTransport {
   private var saved: [String: String] = [:]
   private var loads = 0
   private var saves = 0
-  private var saveAttempts = 0
 
   init(access: [String], log: ServerLog) {
     self.access = access
@@ -68,7 +76,10 @@ private actor PreviewServer: ClientTransport {
   func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws
     -> (HTTPResponse, HTTPBody?)
   {
-    await MainActor.run { log.operations.append(operationID) }
+    let savesPaused = await MainActor.run {
+      log.operations.append(operationID)
+      return log.savesPaused
+    }
     let id = request.path?.split(separator: "/").last.map(String.init) ?? Self.documentId
     if operationID == "entities-save" || operationID == "entities-create" {
       if operationID == "entities-create",
@@ -83,12 +94,8 @@ private actor PreviewServer: ClientTransport {
       }
       let object =
         try payload.map { try JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? nil
-      if operationID == "entities-save" {
-        saveAttempts += 1
-        let failures = Int(PreviewScenario.value("EDITOR_SAVE_FAILURES") ?? "0") ?? 0
-        if saveAttempts <= failures {
-          return try response(["message": "Connection interrupted"], status: .internalServerError)
-        }
+      if operationID == "entities-save", savesPaused {
+        return try response(["message": "Connection interrupted"], status: .internalServerError)
       }
       if operationID == "entities-save", id == Self.documentId,
         PreviewScenario.value("EDITOR_SAVE_CONFLICT") == "1"
