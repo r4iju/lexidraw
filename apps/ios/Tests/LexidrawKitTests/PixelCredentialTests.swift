@@ -52,7 +52,7 @@ private func pixelDeflate(_ bytes: Data) throws -> Data {
   packed.count = Int(size)
   return packed
 }
-private func pixelPNG(_ key: String?, channels: Int = 3, nested: Bool = false) throws -> Data {
+func pixelPNG(_ key: String?, channels: Int = 3, nested: Bool = false) throws -> Data {
   let width = 1024 * channels, stride = width + 1, filter = nested && channels == 4 ? 1 : 0
   var channelsData = Data(repeating: 0, count: width * 1024)
   let offset = width * 100 + (nested ? width - 20 : 0)
@@ -139,7 +139,7 @@ private func pixelPNG(_ key: String?, channels: Int = 3, nested: Bool = false) t
         let input = try #require(request.object["json"] as? [String: Any])
         let image = try #require(input["image"] as? [String: Any])
         #expect(image["base64"] as? String == png.base64EncodedString())
-        return (200, #"{"result":{"data":{"json":{"id":"saved","url":"/api/generated-images/12345678-1234-1234-1234-123456789abc"}}}}"#)
+        return (200, #"{"result":{"data":{"json":{"id":"12345678-1234-1234-1234-123456789abc","url":"/api/generated-images/12345678-1234-1234-1234-123456789abc"}}}}"#)
       }
       let session = try #require(try Account(origin: TestServer.origin,
         store: InMemoryTokenStore("lxd_pixel_compression_fixture"), transport: app,
@@ -147,22 +147,28 @@ private func pixelPNG(_ key: String?, channels: Int = 3, nested: Bool = false) t
       let flow = NativeImageFlow(source: { .byok }, capability: { .init(available: true, maximum: 0, fixture: true, reason: "") },
         generatePro: { _, _, _ in throw NativeImageError.unavailable },
         generateBYOK: { try await runtime.generateImage(prompt: $0) },
-        save: { id, image in try await session.saveGeneratedImage(image, id: id, document: "doc") }, files: files)
+        save: { id, image in try await session.saveGeneratedImage(image, id: id, document: "doc") },
+        files: files, document: "doc")
       await flow.generate("tree")
       let provider = try #require(PixelProvider.requests.withLock { $0.first })
       #expect(PixelProvider.requests.withLock { $0.count } == 1)
       #expect(provider.value(forHTTPHeaderField: "Authorization") == "Bearer " + key)
       if echoed {
-        if case .failed = flow.state {} else { Issue.record("Compressed pixel credential became a usable image") }
-        #expect(try files.load() == nil)
+        if case .uncertain = flow.state {} else { Issue.record("Rejected pixels lost their pending dispatch fence") }
+        #expect(try files.loadPending()?.source == "byok")
+        #expect(try files.loadCheckpoint() == nil)
         #expect(await flow.upload() == nil)
         #expect(app.requests.isEmpty)
       } else {
         if case .completed = flow.state {} else { Issue.record("Benign typed pixels rejected") }
-        #expect(try files.load()?.bytes == png)
-        #expect(await flow.upload()?.absoluteString == "https://lexidraw.test/api/generated-images/12345678-1234-1234-1234-123456789abc")
+        #expect(try files.loadCheckpoint()?.image.bytes == png)
+        let saved = await flow.upload { url, _ in
+          DocumentSaveReceipt(document: "doc", revision: .now,
+            state: ["root": ["children": [["type": "image", "src": .string(url.absoluteString)]]]])
+        }
+        #expect(saved?.absoluteString == "https://lexidraw.test/api/generated-images/12345678-1234-1234-1234-123456789abc")
         #expect(app.requests.count == 1)
-        #expect(try files.load() == nil)
+        #expect(try files.loadCheckpoint() == nil)
       }
     }
   }
@@ -193,12 +199,13 @@ private func pixelPNG(_ key: String?, channels: Int = 3, nested: Bool = false) t
         }, files: files)
       await flow.generate("tree")
       if echoed {
-        if case .failed = flow.state {} else { Issue.record("Pixel credential became a usable image") }
-        #expect(try files.load() == nil)
+        if case .uncertain = flow.state {} else { Issue.record("Rejected pixels lost their pending dispatch fence") }
+        #expect(try files.loadPending()?.source == "byok")
+        #expect(try files.loadCheckpoint() == nil)
         #expect(await flow.upload() == nil)
         #expect(server.calls.withLock { $0 } == 0)
       } else {
-        #expect(try files.load()?.bytes == png)
+        #expect(try files.loadCheckpoint()?.image.bytes == png)
         #expect(await flow.upload() != nil)
         #expect(server.calls.withLock { $0 } == 1)
       }

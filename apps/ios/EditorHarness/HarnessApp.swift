@@ -179,7 +179,7 @@ final class Harness {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     if let inputLogURL { try encoder.encode(inputs).write(to: inputLogURL, options: .atomic) }
-    try encoder.encode(try model.snapshot().state).write(to: saveURL, options: .atomic)
+    try encoder.encode(try model.serializedState()).write(to: saveURL, options: .atomic)
   }
 }
 

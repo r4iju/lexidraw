@@ -13,7 +13,7 @@ final class DocumentPreviewUITests: XCTestCase {
       context.fill(CGRect(x: 0, y: 0, width: 1055, height: 1491))
     }
     let image: JSONValue = ["type": "inline-image", "version": 1,
-      "src": .string("data:image/png;base64," + source.pngData()!.base64EncodedString()),
+      "src": .string(try inlineJPEG(source)),
       "width": 0, "height": 0, "altText": "Portrait image", "showCaption": false]
     let app = XCUIApplication()
     app.launchEnvironment["EDITOR_PREVIEW_ACCESS"] = "READ"
@@ -34,8 +34,9 @@ final class DocumentPreviewUITests: XCTestCase {
     XCUIDevice.shared.orientation = .portrait
     let photo = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .appending(path: "../Tests/DrawingKitTests/Fixtures/Drawings/images/files/photo.png")
+    let source = try XCTUnwrap(UIImage(contentsOfFile: photo.path))
     let image: JSONValue = ["type": "image", "version": 1,
-      "src": .string("data:image/png;base64," + (try Data(contentsOf: photo)).base64EncodedString()),
+      "src": .string(try inlineJPEG(source)),
       "width": 240, "height": 180, "altText": "Disposable media fixture photograph",
       "$": ["figure": ["caption": "Saved image caption"]]]
     let app = XCUIApplication()
@@ -127,7 +128,7 @@ final class DocumentPreviewUITests: XCTestCase {
   }
 
   func testSaveFailureRetainsWorkAndPreventsLeavingUntilRetrySucceeds() {
-    let app = open(access: "EDIT", environment: ["EDITOR_SAVE_FAILURES": "2"])
+    let app = open(access: "EDIT", environment: ["EDITOR_SAVE_PAUSED": "1"])
     XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
     app.buttons["Edit"].tap()
     let editor = app.textViews.firstMatch
@@ -138,6 +139,7 @@ final class DocumentPreviewUITests: XCTestCase {
     app.buttons["document back"].tap()
     XCTAssertTrue(app.buttons["Try Again"].waitForExistence(timeout: 10))
     XCTAssertEqual(editor.value as? String, revised)
+    app.buttons["Restore test connection"].tap()
     app.buttons["Try Again"].tap()
     XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 10))
     app.buttons["Away"].tap()
@@ -477,8 +479,18 @@ final class DocumentPreviewUITests: XCTestCase {
     return app.keyboards.firstMatch.waitForExistence(timeout: 3)
   }
 
-  /// Document operations, excluding the independent account identity read.
+  /// Keep the fixture within the guarded document transport's media contract.
+  private func inlineJPEG(_ image: UIImage) throws -> String {
+    let bytes = try XCTUnwrap(image.jpegData(compressionQuality: 0.9))
+    return "data:image/jpeg;base64," + bytes.base64EncodedString()
+  }
+
+  /// Count document calls independently of the editor's account metadata reads.
   private func requests(in app: XCUIApplication) -> String {
-    app.staticTexts["server requests"].label.split(separator: " ").filter { $0 != "auth-me" }.joined(separator: " ")
+    let backgroundReads: Set<Substring> = [
+      "auth-me", "auth.getPowerPreference", "config.getAutocompleteConfig",
+    ]
+    return app.staticTexts["server requests"].label.split(separator: " ")
+      .filter { !backgroundReads.contains($0) }.joined(separator: " ")
   }
 }
