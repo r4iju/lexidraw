@@ -144,7 +144,8 @@ import UniformTypeIdentifiers
   /// The pictures go straight to the store first, so the document is made
   /// whole in one request, or not at all.
   @Test func aDocumentIsMadeWithItsTextAndPicturesInOneRequest() async throws {
-    let png = try TestImages.png(width: 4, height: 4)
+    // Use a PNG the credential scanner can validate so this exercises storage.
+    let png = try pixelPNG(nil)
     let picture = SharedImage(data: png, contentType: .imagePng)
     let server = FakeServer { request in
       switch (request.method, request.url.host, request.url.path) {
@@ -198,11 +199,12 @@ import UniformTypeIdentifiers
       }
     }
     let session = try TestServer.session(server)
-    let picture = SharedImage(data: try TestImages.png(width: 4, height: 4), contentType: .imagePng)
+    let picture = SharedImage(data: try pixelPNG(nil), contentType: .imagePng)
 
     await #expect(throws: (any Error).self) {
       try await session.saveDocument(.init(title: "Photo", body: "", images: [picture]), in: nil)
     }
+    #expect(server.requests.contains { $0.method == .put && $0.url.host == "store.test" })
     #expect(!server.requests.contains { $0.url.path == "/api/v1/entities" })
   }
 }

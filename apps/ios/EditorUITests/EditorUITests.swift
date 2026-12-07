@@ -670,6 +670,12 @@ class EditorUITests: XCTestCase {
     while !FileManager.default.fileExists(atPath: savedURL.path), Date() < deadline {
       RunLoop.current.run(until: Date().addingTimeInterval(0.1))
     }
+    if !FileManager.default.fileExists(atPath: savedURL.path) {
+      let alert = app.alerts["Couldn't save"]
+      if alert.exists {
+        XCTFail(alert.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: ": "))
+      }
+    }
     return try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: savedURL))
   }
 
