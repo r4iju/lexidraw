@@ -20,9 +20,9 @@ import UIKit
   ) {
     textFormat = Self.button("Format", symbol: "textformat")
     linkAction = UIAction(title: "Link", image: UIImage(systemName: "link")) { _ in link() }
-    block = Self.button("Block type", symbol: "textformat.size")
+    block = Self.button("Block type", symbol: "paragraphsign")
     lists = Self.button("Lists", symbol: "list.bullet")
-    insert = Self.button("Insert", symbol: "plus")
+    insert = Self.button("Insert", symbol: "plus.circle")
     super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 48), inputViewStyle: .keyboard)
     allowsSelfSizing = true
     let scroll = UIScrollView()
@@ -38,7 +38,10 @@ import UIKit
     stack.alignment = .center
     stack.translatesAutoresizingMaskIntoConstraints = false
     scroll.addSubview(stack)
+    let fill = stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -16)
+    fill.priority = .defaultHigh
     NSLayoutConstraint.activate([
+      fill,
       scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
       scroll.trailingAnchor.constraint(equalTo: hide.leadingAnchor, constant: -4),
       hide.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
@@ -67,6 +70,8 @@ import UIKit
       button.showsMenuAsPrimaryAction = true
       stack.addArrangedSubview(button)
     }
+    let spacer = UIView()
+    stack.addArrangedSubview(spacer)
     for (title, symbol, action) in [
       ("Undo", "arrow.uturn.backward", undo), ("Redo", "arrow.uturn.forward", redo),
     ] {
@@ -104,13 +109,16 @@ import UIKit
       UIMenu(options: .displayInline, children: formats.map(\.0)), linkAction,
     ])
     let selected = formats.filter { format.contains($0.1.format) }.map { $0.0.title }
+    textFormat.configuration?.baseForegroundColor = selected.isEmpty ? .label : .systemBlue
+    textFormat.configuration?.background.backgroundColor = selected.isEmpty ? .clear : .systemBlue.withAlphaComponent(0.12)
     textFormat.accessibilityValue = selected.isEmpty ? "No text formatting" : ListFormatter.localizedString(byJoining: selected)
   }
 
   private static func button(_ title: String, symbol: String) -> UIButton {
     var configuration = UIButton.Configuration.plain()
-    configuration.image = UIImage(systemName: symbol)
-    configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10)
+    configuration.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+    configuration.baseForegroundColor = .label
+    configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 6, bottom: 8, trailing: 6)
     let button = UIButton(configuration: configuration)
     button.accessibilityLabel = title
     button.accessibilityIdentifier = "editor \(title.lowercased())"

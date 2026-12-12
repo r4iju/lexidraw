@@ -143,27 +143,37 @@ extension DocumentSuggestionsTests {
     let session = try XCTUnwrap(Account(origin: URL(string: "https://local-fixture.invalid")!, store: SuggestionTestToken(), transport: transport).restore())
     let retained = try await session.savedDeviceNarration(document: "doc")
     let job = try XCTUnwrap(retained).recording.job(id: "resume-fixture")
+    let scope = try await session.deviceNarrationPlaybackScope(document: "doc")
+    let playback = NarrationPlayback(job: job, source: .device, scope: scope)
+    let key = playback.resumeID(file: "doc")
     let points = ResumePoints()
-    points.keep(.init(part: 0, seconds: 3), of: "device.resume-fixture")
-    defer { points.finished("device.resume-fixture"); points.finished("pro.resume-fixture") }
+    defer { points.finished(key) }
     let listener = Listener(session: session)
-    listener.playNarration(.init(job: job, source: .device), to: .init(id: "doc", title: "Document"))
-    XCTAssertEqual(listener.position.seconds, 3, accuracy: 0.1)
+    func verifyResume(accuracy: Double) async throws {
+      for _ in 0..<80 {
+        if case .loaded = listener.state { break }
+        try await Task.sleep(for: .milliseconds(50))
+      }
+      XCTAssertEqual(listener.position.seconds, 3, accuracy: accuracy)
+    }
+    points.keep(.init(part: 0, seconds: 3), of: key)
+    listener.playNarration(playback, to: .init(id: "doc", title: "Document"))
+    try await verifyResume(accuracy: 0.1)
     listener.pause()
     listener.stop()
-    points.keep(.init(part: 0, seconds: 3), of: "device.resume-fixture")
+    points.keep(.init(part: 0, seconds: 3), of: key)
     listener.listen(to: .init(id: "doc", title: "Document"), savedOnly: true)
-    for _ in 0..<80 {
-      if case .loaded = listener.state { break }
-      try await Task.sleep(for: .milliseconds(50))
-    }
-    XCTAssertEqual(listener.position.seconds, 3, accuracy: 0.5)
+    try await verifyResume(accuracy: 0.5)
     listener.stop()
   }
 }
 private struct SavedPlaybackFixture: ClientTransport {
   let response: String
   func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    if operationID == "auth-me" {
+      let identity = #"{"userId":"reader","name":"Reader","email":"reader@example.test","authKind":"token","scope":"write"}"#
+      return (HTTPResponse(status: .ok), HTTPBody(identity))
+    }
     guard operationID == "deviceNarration.saved" else { throw URLError(.unsupportedURL) }
     return (HTTPResponse(status: .ok), HTTPBody(response))
   }

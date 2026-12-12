@@ -477,8 +477,10 @@ final class DocumentPreviewUITests: XCTestCase {
     return app.keyboards.firstMatch.waitForExistence(timeout: 3)
   }
 
-  /// Document operations, excluding the independent account identity read.
+  /// Document operations, excluding independent identity and suggestion preference reads.
   private func requests(in app: XCUIApplication) -> String {
-    app.staticTexts["server requests"].label.split(separator: " ").filter { $0 != "auth-me" }.joined(separator: " ")
+    let accountReads: Set<Substring> = ["auth-me", "auth.getPowerPreference", "config.getAutocompleteConfig"]
+    return app.staticTexts["server requests"].label.split(separator: " ")
+      .filter { !accountReads.contains($0) }.joined(separator: " ")
   }
 }

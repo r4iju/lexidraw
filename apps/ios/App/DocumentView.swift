@@ -138,6 +138,8 @@ private struct DocumentContent: View {
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.dismiss) private var dismiss
   @State private var leaving = false
+  @State private var showingTitle = false
+  @State private var showingSuggestions = false
   @State private var imageComposer = false
   @State private var agentComposer = false
   @State private var chatComposer = false
@@ -157,13 +159,26 @@ private struct DocumentContent: View {
     GeometryReader { geometry in
       DocumentEditor(editing: editing, reference: editorReference, isEditing: isEditing)
         .safeAreaInset(edge: .top, spacing: 0) {
-          ScrollView {
-            notice
-              .fixedSize(horizontal: false, vertical: true)
-              .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noticeHeight = $0 }
+          if isEditing, !needsNotice, let usage = suggestions.usage {
+            Button {
+              showingSuggestions = true
+            } label: {
+              Label(usage, systemImage: suggestions.blocked ? "exclamationmark.circle" : "sparkles")
+                .font(.footnote)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(.rect)
+            }
+            .accessibilityIdentifier("Suggestion usage")
+          } else if needsNotice {
+            ScrollView {
+              notice
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noticeHeight = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(noticeHeight, max(44, geometry.size.height * (isEditing ? 0.25 : 0.4))))
           }
-          .scrollBounceBehavior(.basedOnSize)
-          .frame(height: min(noticeHeight, max(44, geometry.size.height * (isEditing ? 0.25 : 0.4))))
         }
     }
       .toolbar(isEditing ? .hidden : .visible, for: .tabBar)
@@ -186,6 +201,65 @@ private struct DocumentContent: View {
             .disabled(leaving)
           }
         }
+        ToolbarItem(placement: .principal) {
+          VStack(spacing: 1) {
+            Text(editing.title).font(.headline).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 4) {
+              if editing.mode == .editing {
+                Text(isEditing ? "Editing" : "Reading")
+                Text("·").accessibilityHidden(true)
+                switch editing.status {
+                case .saved: Text("Saved")
+                case .unsaved: Text("Unsaved")
+                case .saving: Text("Saving…")
+                case .failed: Text("Save failed")
+                case .conflict: Text("Conflict")
+                }
+              } else {
+                Text("Read only")
+              }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+          }
+          .lineLimit(1)
+          .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+          .contentShape(.rect)
+          .onTapGesture { showingTitle = true }
+          .accessibilityShowsLargeContentViewer { Text(editing.title) }
+          .popover(isPresented: $showingTitle) {
+            ViewThatFits(in: .vertical) {
+              fullTitle
+              ScrollView { fullTitle }
+            }
+            .frame(idealWidth: 300, maxHeight: 260)
+            .presentationCompactAdaptation(.popover)
+          }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          Menu("Document options", systemImage: "ellipsis") {
+            Button("Comments", systemImage: "bubble.left.and.bubble.right") {
+              editorReference.view?.presentComments()
+            }
+            Section("AI Power") {
+              Button("Chat", systemImage: "bubble.left") { chatComposer = true }
+              if editing.mode == .editing {
+                Button("Generate image", systemImage: "photo.badge.plus") { imageComposer = true }
+                Button("Document action", systemImage: "wand.and.stars") {
+                  editorReference.view?.setEditingEnabled(false)
+                  isEditing = false
+                  Task {
+                    await editing.saveNow()
+                    if editing.status == .saved && !editing.conflict { agentComposer = true }
+                  }
+                }
+                Button("Writing suggestions", systemImage: "text.cursor") {
+                  showingSuggestions = true
+                }
+              }
+            }
+          }
+        }
         if editing.mode == .editing {
           ToolbarItem(placement: .topBarTrailing) {
             Button(isEditing ? "Done" : "Edit") {
@@ -198,26 +272,11 @@ private struct DocumentContent: View {
             .fontWeight(.semibold)
           }
         }
-        if editing.mode == .editing {
-          ToolbarItem(placement: .topBarTrailing) {
-            Button("Generate image", systemImage: "photo.badge.plus") { imageComposer = true }
-          }
-        }
-        if editing.mode == .editing {
-          ToolbarItem(placement: .topBarTrailing) {
-            Button("Document action", systemImage: "wand.and.stars") {
-              editorReference.view?.setEditingEnabled(false)
-              isEditing = false
-              Task { await editing.saveNow(); if editing.status == .saved && !editing.conflict { agentComposer = true } }
-            }
-          }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Chat", systemImage: "bubble.left") { chatComposer = true }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Comments", systemImage: "bubble.left.and.bubble.right") { editorReference.view?.presentComments() }
-        }
+      }
+      .sheet(isPresented: $showingSuggestions) {
+        WritingSuggestionSettings(suggestions: suggestions)
+          .presentationDetents([.medium, .large])
+          .presentationDragIndicator(.visible)
       }
       .sheet(isPresented: $agentComposer, onDismiss: { Task { await reload() } }) {
         DocumentAgentComposer(session: editing.session, document: editing.id)
@@ -254,49 +313,23 @@ private struct DocumentContent: View {
       }
   }
 
+  private var fullTitle: some View {
+    Text(editing.title)
+      .font(.title3.weight(.semibold))
+      .fixedSize(horizontal: false, vertical: true)
+      .textSelection(.enabled)
+      .padding()
+  }
+
+  private var needsNotice: Bool {
+    if case .failed = editing.status { return true }
+    return editing.conflict || editing.mode == .notYetEditable
+  }
+
   private var notice: some View {
     VStack(alignment: .leading, spacing: 10) {
-      if isEditing {
-        Toggle(
-          "Writing suggestions",
-          isOn: Binding(
-            get: { suggestions.enabled },
-            set: { value in Task { await suggestions.setEnabled(value) } })
-        )
-        .accessibilityIdentifier("writing-suggestions-opt-in")
-        Text(suggestions.message).font(.caption).accessibilityIdentifier(
-          "writing-suggestions-status")
-        if let allowance = suggestions.allowance {
-          Text(
-            "\(String(format: "%.3f", Double(allowance.availableSubcredits) / 1_000_000)) credits available · \(String(format: "%.3f", Double(allowance.reservedSubcredits) / 1_000_000)) reserved"
-          ).font(.caption)
-          Text(
-            "\(String(format: "%.3f", Double(allowance.history.filter { $0.feature == "autocomplete" }.reduce(Int64(0)) { $0 + $1.charged }) / 1_000_000)) suggestion credits in recent usage"
-          ).font(.caption)
-        }
-      }
-      if !isEditing {
-        Text(editing.title)
-          .font(.title2.weight(.semibold))
-          .foregroundStyle(.primary)
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityAddTraits(.isHeader)
-      }
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 8) {
-          Label("Document", systemImage: "doc.text")
-          Text("·").accessibilityHidden(true)
-          Text(isEditing ? "Editing" : "Reading")
-        }
-        .fixedSize()
-        VStack(alignment: .leading, spacing: 4) {
-          Label("Document", systemImage: "doc.text")
-          Text(isEditing ? "Editing" : "Reading")
-        }
-      }
-      .foregroundStyle(.secondary)
       switch editing.mode {
-      case .readOnly: Label("Read only", systemImage: "eye")
+      case .readOnly: EmptyView()
       case .notYetEditable:
         Label(
           "Read only: this document has parts the app can’t edit yet",
@@ -324,17 +357,10 @@ private struct DocumentContent: View {
           .disabled(editing.copying)
           if editing.copying { ProgressView("Saving a copy…") }
           if let problem = editing.copyProblem { Text(problem) }
-        } else {
-          switch editing.status {
-          case .saved: Label("Saved", systemImage: "checkmark.circle")
-          case .unsaved: Label("Unsaved changes", systemImage: "clock")
-          case .saving: ProgressView("Saving…")
-          case .conflict: EmptyView()
-          case .failed(let message):
-            Text("Couldn’t save “\(editing.title)”. Try again. \(message)")
-            Button("Try Again") { Task { await editing.saveNow() } }
-              .buttonStyle(.bordered)
-          }
+        } else if case .failed(let message) = editing.status {
+          Text("Couldn’t save “\(editing.title)”. Try again. \(message)")
+          Button("Try Again") { Task { await editing.saveNow() } }
+            .buttonStyle(.bordered)
         }
       }
     }

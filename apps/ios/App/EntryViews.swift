@@ -24,30 +24,39 @@ struct FileRow: View {
       if !typeSize.isAccessibilitySize {
         ThumbnailView(url: file.thumbnail(dark: colorScheme == .dark), kind: file.kind)
       }
-      VStack(alignment: .leading, spacing: 5) {
+      VStack(alignment: .leading, spacing: 4) {
         Text(file.title)
-          .font(.body.weight(.medium))
+          .font(.body.weight(.semibold))
           .foregroundStyle(.primary)
           .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
           .fixedSize(horizontal: false, vertical: true)
-        Text(file.kind.label)
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(.primary)
-        Text(caption)
-          .font(.caption)
-          .foregroundStyle(.primary)
-          .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 5) {
+            Text(file.kind.label)
+            Text("·").accessibilityHidden(true)
+            Text(caption)
+          }
+          .fixedSize()
+          VStack(alignment: .leading, spacing: 2) {
+            Text(file.kind.label)
+            Text(caption).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+          }
+        }
+        .font(.footnote)
+        .foregroundStyle(.primary.opacity(0.68))
       }
     }
     .multilineTextAlignment(.leading)
-    .padding(.vertical, 6)
+    .padding(.vertical, 4)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .contentShape(.rect)
   }
 }
 
 extension FileRow {
   /// When it last changed, and the caller's own tags on it.
   init(entry: Entry) {
-    let changed = "Updated \(entry.updatedAt.formatted(.relative(presentation: .named)))"
+    let changed = (entry.kind == .folder ? "Updated " : "") + entry.updatedAt.formatted(.relative(presentation: .named))
     let access: String = switch entry.access {
     case .owner: ""
     case .edit: "Can edit · "
@@ -142,14 +151,14 @@ struct ThumbnailView: View {
         icon
       }
     }
-    .frame(width: 56, height: 64)
+    .frame(width: 46, height: 46)
     .clipShape(.rect(cornerRadius: 12))
     .accessibilityHidden(true)
   }
 
   private var icon: some View {
-    Image(systemName: kind.systemImage)
-      .font(.system(size: 25, weight: .regular))
+    Image(systemName: kind == .folder ? "folder.fill" : kind.systemImage)
+      .font(.system(size: 22, weight: .medium))
       .foregroundStyle(kind.accent)
   }
 }
