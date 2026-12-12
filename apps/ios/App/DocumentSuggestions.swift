@@ -5,6 +5,17 @@ import TextKitEditor
 
 @MainActor @Observable final class DocumentSuggestions {
   private(set) var enabled = false
+  private(set) var saving = false
+  private(set) var loading = true
+  private(set) var blocked = false
+
+  var usage: String? {
+    guard enabled, mode == .pro else { return nil }
+    guard let allowance else { return "Pro suggestions paused · Check credits" }
+    let status = blocked ? "Pro suggestions paused" : "Pro suggestions"
+    return "\(status) · \(credits(allowance.availableSubcredits)) left · \(credits(allowance.recentSuggestions)) used"
+  }
+
   private(set) var message = "Writing suggestions off"
   private(set) var allowance: ProAllowance?
   private var local = NativeLocalText()
@@ -19,11 +30,14 @@ import TextKitEditor
 
   func load(session: Session, editor: EditorView?, title: String, language: String) async {
     stop()
+    loading = true
+    saving = false
     allowance = nil
     byok = nil
     enabled = false
     admissionNotice = nil
     let revision = revision
+    defer { if revision == self.revision { loading = false } }
     self.session = session
     self.editor = editor
     self.title = title
@@ -48,15 +62,21 @@ import TextKitEditor
     }
   }
   func setEnabled(_ value: Bool) async {
-    guard let session else { return }
+    guard let session, !loading, !saving else { return }
+    saving = true
     stop()
     let revision = revision
+    defer { if revision == self.revision { saving = false } }
     do {
       try await session.setWritingSuggestionsEnabled(value)
       guard self.revision == revision, !Task.isCancelled else { return }
       enabled = value
       configure()
-    } catch { message = "Could not save writing suggestions." }
+    } catch {
+      guard self.revision == revision else { return }
+      blocked = true
+      message = "Couldn’t save this change. Try again."
+    }
   }
   func stop() {
     revision = UUID()
@@ -65,8 +85,9 @@ import TextKitEditor
     byok?.cancel()
   }
   private func configure() {
+    blocked = true
     guard enabled else {
-      message = "Writing suggestions off · opt in to use AI Power"
+      message = "Use AI Power to suggest text as you write. Tap a suggestion to insert it."
       return
     }
     switch mode {
@@ -98,6 +119,7 @@ import TextKitEditor
       }
       message = "On · Pro suggestions metered in aggregate"
     }
+    blocked = false
     editor?.onWritingSuggestionStatus = { [weak self] status in
       guard let self else { return }
       message = admissionNotice ?? status
@@ -145,6 +167,60 @@ import TextKitEditor
     } else {
       admissionNotice = "Allowance could not be refreshed. New suggestions are blocked. Reload AI Power."
     }
+    blocked = admissionNotice != nil
     if let admissionNotice { message = admissionNotice }
   }
+}
+
+struct WritingSuggestionSettings: View {
+  let suggestions: DocumentSuggestions
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          Toggle("Suggest as I type", isOn: Binding(
+            get: { suggestions.enabled },
+            set: { value in Task { await suggestions.setEnabled(value) } }
+          ))
+          .accessibilityIdentifier("writing-suggestions-opt-in")
+          .disabled(suggestions.loading || suggestions.saving)
+        } footer: {
+          if suggestions.loading || suggestions.saving {
+            ProgressView(suggestions.loading ? "Loading…" : "Saving…")
+          } else {
+            Text(suggestions.message).accessibilityIdentifier("writing-suggestions-status")
+          }
+        }
+        if let allowance = suggestions.allowance {
+          Section("Pro credits") {
+            LabeledContent("Available", value: credits(allowance.availableSubcredits))
+            LabeledContent("Reserved", value: credits(allowance.reservedSubcredits))
+            LabeledContent("Recent suggestions", value: credits(allowance.recentSuggestions))
+          }
+          .monospacedDigit()
+        }
+      }
+      .navigationTitle("Writing suggestions")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Close suggestions", systemImage: "checkmark") { dismiss() }
+            .disabled(suggestions.saving)
+        }
+      }
+    }
+    .interactiveDismissDisabled(suggestions.saving)
+  }
+}
+
+private extension ProAllowance {
+  var recentSuggestions: Int64 {
+    history.filter { $0.feature == "autocomplete" }.reduce(Int64(0)) { $0 + $1.charged }
+  }
+}
+
+private func credits(_ value: Int64) -> String {
+  (Double(value) / 1_000_000).formatted(.number.precision(.fractionLength(0...6)))
 }

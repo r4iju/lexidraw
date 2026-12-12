@@ -11,10 +11,21 @@ import XCTest
     app.staticTexts["Readme"].firstMatch.tap()
     XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
     app.buttons["Edit"].tap()
-    XCTAssertTrue(app.switches["writing-suggestions-opt-in"].waitForExistence(timeout: 5))
-    XCTAssertEqual(app.switches["writing-suggestions-opt-in"].value as? String, "0")
-    app.switches["writing-suggestions-opt-in"].tap()
+    XCTAssertTrue(app.buttons["editor lists"].waitForExistence(timeout: 5))
     let editor = app.textViews.firstMatch
+    XCTAssertFalse(app.switches["writing-suggestions-opt-in"].exists)
+    XCTAssertLessThanOrEqual(editor.frame.minY, app.navigationBars.firstMatch.frame.maxY + 8)
+    let toggle = app.switches["writing-suggestions-opt-in"]
+    func openSuggestions() {
+      app.buttons["Document options"].tap()
+      app.buttons["Writing suggestions"].tap()
+    }
+    openSuggestions()
+    XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+    XCTAssertEqual(toggle.value as? String, "0")
+    toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+    XCTAssertEqual(toggle.value as? String, "1")
+    app.buttons["Close suggestions"].tap()
     editor.tap()
     editor.typeText("The capital of France is ")
     let accept = app.buttons["accept-writing-suggestion"]
@@ -31,7 +42,15 @@ import XCTest
     add(evidence)
     accept.tap()
     XCTAssertNotEqual(editor.value as? String, before)
-    app.switches["writing-suggestions-opt-in"].tap()
+    if source == "pro" {
+      XCTAssertTrue(app.buttons["Suggestion usage"].exists)
+      app.buttons["Suggestion usage"].tap()
+    } else {
+      openSuggestions()
+    }
+    toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+    XCTAssertEqual(toggle.value as? String, "0")
+    app.buttons["Close suggestions"].tap()
     XCTAssertFalse(accept.exists)
   }
   func testProEditorUsesAggregateAllowanceAndExplicitAcceptance() throws { try journey("pro") }

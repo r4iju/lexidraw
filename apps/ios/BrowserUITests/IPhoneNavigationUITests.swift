@@ -2,6 +2,20 @@ import XCTest
 
 /// The signed-in iPhone journey uses the real browser with fixture-backed services.
 final class IPhoneNavigationUITests: XCTestCase {
+  func testDocumentOptionsDistinguishActiveAndResolvedEmptyComments() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launch()
+    XCTAssertTrue(app.staticTexts["Readme"].waitForExistence(timeout: 5))
+    app.staticTexts["Readme"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["Document options"].waitForExistence(timeout: 5))
+    app.buttons["Document options"].tap()
+    app.buttons["Comments"].tap()
+    XCTAssertTrue(app.tables["No active comments"].waitForExistence(timeout: 5))
+    app.buttons["Resolved"].tap()
+    XCTAssertTrue(app.tables["No resolved comments"].waitForExistence(timeout: 5))
+  }
+
   func testHorizontalTableScrollingDoesNotSwipeBackOutOfTheDocument() throws {
     guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Phone back swipe") }
     continueAfterFailure = false

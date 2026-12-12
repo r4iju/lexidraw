@@ -100,14 +100,35 @@ private struct SearchView: View {
 
   var body: some View {
     List {
-
-      if case .results(let results) = search.state {
-        clearButton
-          .font(.subheadline)
-          .frame(maxWidth: .infinity, alignment: .trailing)
+      switch search.state {
+      case .idle:
+        EmptyView()
+      case .loading:
+        HStack {
+          ProgressView("Searching titles…").accessibilityLabel("Searching titles")
+          Spacer()
+          clearButton.buttonStyle(.borderless)
+        }
+      case .failed(let message):
+        ContentMessage(title: "Couldn’t search", symbol: "wifi.exclamationmark", description: message) {
+          Button("Try Again") { search.run() }
+            .buttonStyle(.borderedProminent)
+            .frame(minHeight: 44)
+          clearButton.buttonStyle(.borderless)
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+      case .empty:
+        ContentMessage(title: "No matching titles", symbol: "magnifyingglass",
+          description: "No accessible file titles match “\(search.query)”. Try a shorter title or a different word.") {
+            clearButton.buttonStyle(.bordered)
+          }
+          .listRowBackground(Color.clear)
+          .listRowSeparator(.hidden)
+      case .results(let results):
         Section {
           ForEach(results) { result in
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
               if result.kind != .folder, let openFile {
                 Button { openFile(result) } label: {
                   FileRow(file: result, caption: "Updated \(result.updatedAt.formatted(.relative(presentation: .named)))")
@@ -121,9 +142,6 @@ private struct SearchView: View {
                   FileRow(file: result, caption: "Updated \(result.updatedAt.formatted(.relative(presentation: .named)))")
                 }
               }
-              Label("In \(result.folder?.title ?? "Library or Shared")", systemImage: "folder")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
               Button {
                 guard revealing == nil else { return }
                 let attempt = UUID()
@@ -140,19 +158,33 @@ private struct SearchView: View {
                   }
                 }
               } label: {
-                Label("Reveal in \(result.folder?.title ?? "Library or Shared")", systemImage: "folder.badge.magnifyingglass")
+                HStack {
+                  Label("In \(result.folder?.title ?? "Library or Shared")", systemImage: "folder")
+                  Spacer()
+                  if revealing == result.id {
+                    ProgressView()
+                  } else {
+                    Image(systemName: "arrow.up.forward").accessibilityHidden(true)
+                  }
+                }
+                .font(.subheadline)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
               }
               .accessibilityLabel("Reveal \(result.title) in \(result.folder?.title ?? "Library or Shared")")
               .accessibilityValue(revealing == result.id ? "Finding location" : "")
               .disabled(revealing != nil)
               .buttonStyle(.borderless)
-              .frame(minHeight: 44, alignment: .leading)
             }
             .padding(.vertical, 4)
             .contextMenu { ListenButton(file: result) }
           }
         } header: {
-          Text(results.count == 1 ? "1 matching title" : "\(results.count) matching titles")
+          HStack {
+            Text(results.count == 1 ? "1 matching title" : "\(results.count) matching titles")
+            Spacer()
+            clearButton
+          }
         }
         Text("Search titles across all files you can access. Document contents aren’t searched.")
           .font(.footnote)
@@ -163,36 +195,12 @@ private struct SearchView: View {
       }
     }
     .overlay {
-      if case .results = search.state { EmptyView() } else {
+      if case .idle = search.state {
         GeometryReader { geometry in
           ScrollView {
-            VStack {
-              if !search.query.isEmpty {
-                clearButton
-                  .font(.subheadline)
-                  .frame(maxWidth: .infinity, alignment: .trailing)
-                  .padding(.horizontal, 24)
-              }
-              switch search.state {
-              case .idle:
-                ContentMessage(title: "Find a file", symbol: "magnifyingglass",
-                  description: "Search titles across all files you can access. Document contents aren’t searched.") { EmptyView() }
-              case .loading:
-                ProgressView("Searching titles…")
-                  .accessibilityLabel("Searching titles")
-              case .empty:
-                ContentMessage(title: "No matching titles", symbol: "magnifyingglass",
-                  description: "No accessible file titles match “\(search.query)”. Try a shorter title or a different word.") { EmptyView() }
-              case .failed(let message):
-                ContentMessage(title: "Couldn’t search", symbol: "wifi.exclamationmark", description: message) {
-                  Button("Try Again") { search.run() }
-                    .buttonStyle(.borderedProminent)
-                    .frame(minHeight: 44)
-                }
-              case .results: EmptyView()
-              }
-            }
-            .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            ContentMessage(title: "Find a file", symbol: "magnifyingglass",
+              description: "Search titles across all files you can access. Document contents aren’t searched.") { EmptyView() }
+              .frame(maxWidth: .infinity, minHeight: geometry.size.height)
           }
           .scrollDismissesKeyboard(.interactively)
         }
@@ -231,7 +239,7 @@ private struct SearchView: View {
   }
 
   private var clearButton: some View {
-    Button { search.query = ""; enteringQuery = false } label: {
+    Button { enteringQuery = false; search.query = "" } label: {
       Label("Clear query", systemImage: "xmark.circle")
         .frame(minHeight: 44)
         .contentShape(.rect)

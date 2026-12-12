@@ -11,6 +11,10 @@ import OpenAPIRuntime
 @testable import EditorHarness
 
 @MainActor final class ArticleAccessibilityTests: XCTestCase {
+  // A 4×4 RGBA preview like the browser renderer sends. UIKit's white
+  // bitmap uses a grayscale profile with a separate compressed ICC payload.
+  private let previewPNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAG0lEQVR4AWP8////fwYkwMSABpgY0AATAxoAAAZdBATysGtrAAAAAElFTkSuQmCC"
+
   private struct Store: TokenStore {
     func load() throws -> String? { "disposable-test-token" }
     func save(_ token: String) throws {}
@@ -76,10 +80,7 @@ import OpenAPIRuntime
   }
 
   func testArticleBodyExposesHeadingParagraphAndLinkInReadingOrder() async throws {
-    let png = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { context in
-      UIColor.white.setFill(); context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
-    }.pngData())
-    let payload: [String: Any] = ["hash": "article", "svg": "<svg/>", "png": png.base64EncodedString(), "width": 390, "height": 200,
+    let payload: [String: Any] = ["hash": "article", "svg": "<svg/>", "png": previewPNG, "width": 390, "height": 200,
       "articleImages": [["source":"https://example.com/disposable.gif", "alt":"Disposable picture", "textIndex":1, "x":0,"y":30,"width":64,"height":20,"objectFit":"fill","overlay":false,"refusal":"Unsupported style (#134)"]],
       "accessibleText": "Ideas\nFirst paragraph\nRead more", "links": [], "accessibility": [
         ["role": "heading", "text": "Ideas", "x": 0, "y": 0, "width": 390, "height": 30],
@@ -116,8 +117,7 @@ import OpenAPIRuntime
     }
     XCTAssertTrue(CGImageDestinationFinalize(destination))
     let source = "data:image/gif;base64," + (data as Data).base64EncodedString()
-    let png = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width:100,height:100)).image { context in UIColor.white.setFill();context.fill(CGRect(x:0,y:0,width:100,height:100)) }.pngData())
-    let payload: [String:Any] = ["hash":"animation","svg":"<svg/>","png":png.base64EncodedString(),"width":100,"height":100,"articleImageBasePNG":png.base64EncodedString(),"accessibility":[],"articleImages":[["source":source,"alt":"Animated colors","textIndex":0,"x":10,"y":20,"width":64,"height":48,"objectFit":"fill","overlay":true]]]
+    let payload: [String:Any] = ["hash":"animation","svg":"<svg/>","png":previewPNG,"width":100,"height":100,"articleImageBasePNG":previewPNG,"accessibility":[],"articleImages":[["source":source,"alt":"Animated colors","textIndex":0,"x":10,"y":20,"width":64,"height":48,"objectFit":"fill","overlay":true]]]
     let response = String(decoding:try JSONSerialization.data(withJSONObject:payload),as:UTF8.self)
     let session = try XCTUnwrap(Account(origin:URL(string:"https://example.test")!,store:Store(),transport:Renderer(response:response)).restore())
     let view=RenderedEmbedView(session:session,fontFamily:"sans")

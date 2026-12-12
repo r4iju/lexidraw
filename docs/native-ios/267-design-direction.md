@@ -158,10 +158,12 @@ boundary. Native evidence and red/green commands are in
 ## Document reading and writing, #271
 
 Documents open in a deliberate reading state, including documents the service
-permits editing. A calm content header gives the full title, document identity,
-reading/editing state and save or access status. Native navigation retains the
-file title, Comments and the explicit Edit/Done action. The reading title wraps;
-editing removes that duplicate title to leave more room for text and the keyboard.
+permits editing. The navigation bar shows the title, reading or editing mode,
+save or access status, and Edit or Done. Tap the title to read or copy the
+full name. Document options groups Comments, Chat and available AI actions.
+Writing suggestions opens a sheet with the opt-in, status and credit details.
+During editing, opted-in Pro users can see their balance and recent suggestion
+usage and tap the summary to change the setting.
 Authored typography, headings, media, structural previews and the native content
 surface retain their existing rendering. Glass stays in the system controls.
 
@@ -234,10 +236,9 @@ scroll after their files rather than pinning over metadata. Search and service r
 intrinsic, scrolling copy/actions rather than a fixed unavailable-view layout.
 Search has a persistent native navigation search field. Keyboard entry yields
 the phone destination bar; submission and keyboard dismissal preserve the query.
-The field’s native clear action remains reachable even with maximum text. Document
-identity/status uses its intrinsic height, capped to a bounded, independently
-scrolling portion of the viewport, leaving actual document content reachable
-in compact landscape. Editing hides the phone destination bar to prevent its
+The field’s native clear action remains reachable even with maximum text.
+Document recovery and unsupported-content notices scroll independently in
+a bounded area so the text stays reachable in compact landscape. Editing hides the phone destination bar to prevent its
 glass controls from overlapping the native formatting accessory. Done restores
 primary navigation. Read-aloud controls retain explicit labels, generous hit
 regions, independent sheet dismissal, and reduced-motion transitions. The iPad

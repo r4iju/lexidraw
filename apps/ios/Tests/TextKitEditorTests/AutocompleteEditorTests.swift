@@ -5,6 +5,14 @@
   import UIKit
 
   @Suite(.serialized) @MainActor struct AutocompleteEditorTests {
+    private func waitUntil(_ ready: () -> Bool) async throws {
+      let deadline = ContinuousClock.now + .seconds(5)
+      while !ready(), ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(5))
+      }
+      try #require(ready())
+    }
+
     private func editor(_ text: String) throws -> (Editor, EditorView, UIWindow) {
       let model = Editor()
       try model.load([
@@ -37,7 +45,7 @@
       let (model, view, window) = try editor("Hello")
       defer { window.isHidden = true }
       view.setWritingSuggestions(delay: 0, interval: 0) { _ in " world." }
-      try await Task.sleep(for: .milliseconds(100))
+      try await waitUntil { view.writingSuggestion != nil }
       #expect(view.writingSuggestion == " world.")
       let button = try #require(
         view.subviews.compactMap { $0 as? UIButton }.first {
@@ -56,13 +64,15 @@
     @Test func markedJapaneseInputDiscardsLateOutputAndDoesNotEnterModelUntilCommit() async throws {
       let (model, view, window) = try editor("今日は")
       defer { window.isHidden = true }
+      var reply: CheckedContinuation<String, Never>?
       view.setWritingSuggestions(delay: 0, interval: 0) { _ in
-        try? await Task.sleep(for: .milliseconds(100))
-        return "晴れです。"
+        await withCheckedContinuation { reply = $0 }
       }
-      try await Task.sleep(for: .milliseconds(20))
+      try await waitUntil { reply != nil }
+      let request = try #require(view.writingSuggestionRequest?.task)
       view.setMarkedText("にほん", selectedRange: NSRange(location: 3, length: 0))
-      try await Task.sleep(for: .milliseconds(130))
+      reply?.resume(returning: "晴れです。")
+      await request.value
       #expect(view.writingSuggestion == nil)
       #expect(!view.acceptWritingSuggestion())
       #expect(try model.node(at: [0, 0])["text"] == "今日は")
@@ -79,7 +89,7 @@
         calls += 1
         return await withCheckedContinuation { reply = $0 }
       }
-      try await Task.sleep(for: .milliseconds(50))
+      try await waitUntil { reply != nil }
       #expect(calls == 1)
       view.setWritingSuggestions(nil)
       view.setWritingSuggestions(delay: 0, interval: 0) { _ in
@@ -89,7 +99,7 @@
       try await Task.sleep(for: .milliseconds(50))
       #expect(calls == 1)
       reply?.resume(returning: " stale source")
-      try await Task.sleep(for: .milliseconds(80))
+      try await waitUntil { view.writingSuggestion != nil }
       #expect(calls == 2)
       #expect(view.writingSuggestion == " new source")
       view.setWritingSuggestions(nil)
@@ -97,24 +107,24 @@
 
     @Test func sourceChangesRetainNativeEditorRateLimit() async throws {
       let (_, view, window) = try editor("Hello")
-      defer { window.isHidden = true }
-      var calls = 0
+      defer {
+        view.setWritingSuggestions(nil)
+        window.isHidden = true
+      }
+      var starts: [Double] = []
       view.setWritingSuggestions(delay: 0, interval: 0.25) { _ in
-        calls += 1
+        starts.append(view.writingSuggestionLastStarted)
         return ""
       }
-      try await Task.sleep(for: .milliseconds(50))
-      #expect(calls == 1)
+      try await waitUntil { !starts.isEmpty }
       view.setWritingSuggestions(nil)
       view.setWritingSuggestions(delay: 0, interval: 0.25) { _ in
-        calls += 1
+        starts.append(view.writingSuggestionLastStarted)
         return ""
       }
-      try await Task.sleep(for: .milliseconds(50))
-      #expect(calls == 1)
-      try await Task.sleep(for: .milliseconds(250))
-      #expect(calls == 2)
-      view.setWritingSuggestions(nil)
+      try await waitUntil { starts.count >= 2 }
+      #expect(starts.count == 2)
+      #expect(starts[1] - starts[0] >= 0.25)
     }
 
     @Test func changingDocumentsKeepsOnlyOneNativeRequestOutstanding() async throws {
@@ -126,7 +136,7 @@
         calls += 1
         return await withCheckedContinuation { reply = $0 }
       }
-      try await Task.sleep(for: .milliseconds(50))
+      try await waitUntil { reply != nil }
       first.setWritingSuggestions(nil)
       let (_, second, window2) = try editor("Second document")
       defer { window2.isHidden = true }
@@ -137,7 +147,7 @@
       try await Task.sleep(for: .milliseconds(50))
       #expect(calls == 1)
       reply?.resume(returning: " stale document")
-      try await Task.sleep(for: .milliseconds(80))
+      try await waitUntil { second.writingSuggestion != nil }
       #expect(calls == 2)
       #expect(second.writingSuggestion == " new document")
       #expect(first.writingSuggestion == nil)

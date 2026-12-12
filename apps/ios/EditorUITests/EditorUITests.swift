@@ -435,7 +435,7 @@ class EditorUITests: XCTestCase {
         for shortcut in script.shortcuts { keyboard.press(shortcut.key, shortcut.modifiers) }
         XCTAssertTrue(app.keys["ー"].waitForExistence(timeout: 5), "Enable Japanese Romaji on the leased simulator")
         for key in script.keys { app.keys[key].tap() }
-        for candidate in script.candidates { tapCandidate(candidate) }
+        for candidate in script.candidates { try tapCandidate(candidate) }
         if script.confirms { app.buttons["Return"].tap() }
 
         let saved = try saved()
@@ -488,7 +488,7 @@ class EditorUITests: XCTestCase {
   /// Taps `candidate` in the keyboard's candidate bar, or in the full list
   /// of suggestions where the bar hasn't room for it: a clause's candidates
   /// come after the whole reading's.
-  private func tapCandidate(_ candidate: String) {
+  private func tapCandidate(_ candidate: String) throws {
     let cell = app.cells[candidate]
     if !cell.waitForExistence(timeout: 2) || !cell.isHittable {
       let first = app.cells.firstMatch
@@ -498,12 +498,14 @@ class EditorUITests: XCTestCase {
       }
       var shown: [String] = []
       for _ in 0..<20 {
-        let cells = app.cells.allElementsBoundByIndex
-        guard let first = cells.first else { break }
+        let first = app.cells.firstMatch
+        guard first.exists else { break }
         let list = app.collectionViews.containing(.cell, identifier: first.identifier).firstMatch
         guard list.exists else { break }
         if cell.exists, cell.isHittable, list.frame.contains(cell.frame) { break }
-        let positions = cells.map { "\($0.identifier):\($0.frame.minY)" }
+        // The keyboard reranks suggestions while the list opens. Read the
+        // whole page at once so a disappearing row can't invalidate an index.
+        let positions = try list.snapshot().children.map { "\($0.identifier):\($0.frame.minY)" }
         guard positions != shown else { break }
         shown = positions
         // Cell edges can hit an adjacent candidate. Stay inside the actual

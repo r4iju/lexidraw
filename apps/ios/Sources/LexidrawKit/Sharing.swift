@@ -99,6 +99,11 @@ public struct SharedImage: Sendable, Equatable {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else {
       return nil
     }
+    // The share extension can resolve the PNG identifier without a MIME tag.
+    if type == .png, CGImageSourceGetType(source) as String? == UTType.png.identifier {
+      self.init(data: data, contentType: .imagePng)
+      return
+    }
     if let taken = type.preferredMIMEType.flatMap(ContentType.init(rawValue:)) {
       self.init(data: data, contentType: taken)
       return
