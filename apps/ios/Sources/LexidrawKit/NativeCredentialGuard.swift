@@ -78,7 +78,11 @@ public final class NativeCredentialGuard: @unchecked Sendable {
     guard !data.isEmpty, data.count <= 5_760_000, data.count % 2 == 0 else { throw NativeAIError.rejected }
     try scan(data, audioSamples: true)
   }
-  private struct PNG { let idat: Data; let channels: Int }
+  private struct PNG {
+    let idat: Data
+    let width, height, channels: Int
+    let exif: Data?
+  }
   private static func boundedPNG(_ raw: Data) -> PNG? {
     guard raw.count >= 57, raw.count <= 2 << 20,
       raw.prefix(8) == Data([137, 80, 78, 71, 13, 10, 26, 10]) else { return nil }
@@ -94,7 +98,9 @@ public final class NativeCredentialGuard: @unchecked Sendable {
       }
       return value ^ 0xffff_ffff
     }
-    var offset = 8, chunks = 0, channels = 0
+    var offset = 8, chunks = 0, channels = 0, width = 0, height = 0
+    var exif: Data?
+    var seenSRGB = false
     var idat = Data()
     while offset + 12 <= data.count {
       let size = word(offset)
@@ -102,14 +108,23 @@ public final class NativeCredentialGuard: @unchecked Sendable {
         crc(offset + 4..<offset + size + 8) == UInt32(word(offset + size + 8)) else { return nil }
       let type = String(decoding: data[offset + 4..<offset + 8], as: UTF8.self)
       if chunks == 0 {
-        guard type == "IHDR", size == 13, word(offset + 8) == 1024, word(offset + 12) == 1024,
+        guard type == "IHDR", size == 13,
           data[offset + 16] == 8, [2, 6].contains(data[offset + 17]),
           data[offset + 18...offset + 20] == Data([0, 0, 0]) else { return nil }
+        // Shared pictures vary in size. Keep the original decoded-pixel budget.
+        width = word(offset + 8)
+        height = word(offset + 12)
+        guard (1...4096).contains(width), (1...4096).contains(height),
+          width * height <= 1024 * 1024 else { return nil }
         channels = data[offset + 17] == 2 ? 3 : 4
+      } else if type == "sRGB", !seenSRGB, idat.isEmpty, size == 1, data[offset + 8] <= 3 {
+        seenSRGB = true
+      } else if type == "eXIf", exif == nil, idat.isEmpty, (1...65_536).contains(size) {
+        exif = data.subdata(in: offset + 8..<offset + 8 + size)
       } else if type == "IDAT" { idat.append(data[offset + 8..<offset + 8 + size]) }
       else if type == "IEND" {
         return !idat.isEmpty && size == 0 && offset + 12 == data.count
-          ? PNG(idat: idat, channels: channels) : nil
+          ? PNG(idat: idat, width: width, height: height, channels: channels, exif: exif) : nil
       }
       else { return nil }
       chunks += 1
@@ -157,8 +172,12 @@ public final class NativeCredentialGuard: @unchecked Sendable {
       guard bytes.count >= 2 else { return }
       if samples { audioContext = true }
       if !audioContext, let png = Self.boundedPNG(bytes) {
-        let stride = 1024 * png.channels + 1
-        let expected = stride * 1024
+        if let exif = png.exif {
+          try compressed(exif, samples: false, depth: depth + 1)
+          compressedDecoded.append(exif)
+        }
+        let stride = png.width * png.channels + 1
+        let expected = stride * png.height
         imageWork += expected
         guard imageWork <= 512 << 20 else { throw NativeAIError.rejected }
         var recovered = Data(count: expected + 1)
@@ -180,8 +199,8 @@ public final class NativeCredentialGuard: @unchecked Sendable {
         try compressed(recovered, samples: false, depth: depth + 1, typedPixels: true)
         // Inspect both the inflated IDAT bytes and reconstructed channel bytes.
         // PNG filters are reversible and cannot hide the supplied credential.
-        var pixels = Data(capacity: expected - 1024)
-        for row in 0..<1024 {
+        var pixels = Data(capacity: expected - png.height)
+        for row in 0..<png.height {
           let start = row * stride, filter = Int(recovered[start])
           guard filter <= 4 else { throw NativeAIError.rejected }
           if filter != 0 {
