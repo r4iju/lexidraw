@@ -5,8 +5,8 @@ struct StoreKitSandboxSection: View {
   let eligible: Bool
   let refresh: @MainActor () async -> Void
   private let purchase: StoreKitSandbox
-  private enum State { case checking, unavailable, ready(String?), working }
-  @State private var state = State.checking
+  private enum PurchaseState { case checking, unavailable, ready(String?), working }
+  @State private var state = PurchaseState.checking
   @State private var action: Task<Void, Never>?
   init(session: Session, eligible: Bool, refresh: @escaping @MainActor () async -> Void) {
     self.eligible = eligible

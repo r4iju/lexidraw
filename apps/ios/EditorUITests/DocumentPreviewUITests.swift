@@ -8,19 +8,26 @@ import XCTest
 final class DocumentPreviewUITests: XCTestCase {
   func testStandalonePortraitInlineImageFitsTheReadingColumn() throws {
     XCUIDevice.shared.orientation = .portrait
-    let source = UIGraphicsImageRenderer(size: CGSize(width: 1055, height: 1491)).image { context in
-      UIColor.blue.setFill()
-      context.fill(CGRect(x: 0, y: 0, width: 1055, height: 1491))
-    }
+    // A 600×848 sRGB PNG exceeds the reading width without exceeding the
+    // scanner's pixel budget or picking up a device-specific color profile.
+    let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appending(path: "Fixtures/portrait.png")
     let image: JSONValue = ["type": "inline-image", "version": 1,
-      "src": .string("data:image/png;base64," + source.pngData()!.base64EncodedString()),
+      "src": .string("data:image/png;base64," + (try Data(contentsOf: source)).base64EncodedString()),
       "width": 0, "height": 0, "altText": "Portrait image", "showCaption": false]
     let app = XCUIApplication()
     app.launchEnvironment["EDITOR_PREVIEW_ACCESS"] = "READ"
     app.launchEnvironment["EDITOR_DOCUMENT"] = LexicalJSON.document([LexicalJSON.paragraph([image])]).stringified
     app.launch()
     let picture = app.buttons["Portrait image"]
-    XCTAssertTrue(picture.waitForExistence(timeout: 10))
+    XCTAssertTrue(picture.waitForExistence(timeout: 10), app.debugDescription)
+    expectation(for: NSPredicate { _, _ in
+      MainActor.assumeIsolated {
+        let frame = picture.frame
+        return frame.height > frame.width
+      }
+    }, evaluatedWith: picture)
+    waitForExpectations(timeout: 5)
     XCTAssertGreaterThan(picture.frame.height, 100)
     XCTAssertLessThanOrEqual(picture.frame.width, app.textViews.firstMatch.frame.width)
     XCTAssertLessThanOrEqual(picture.frame.height, app.windows.firstMatch.frame.height * 0.7)
@@ -477,8 +484,10 @@ final class DocumentPreviewUITests: XCTestCase {
     return app.keyboards.firstMatch.waitForExistence(timeout: 3)
   }
 
-  /// Document operations, excluding the independent account identity read.
+  /// Document operations, excluding independent identity and suggestion preference reads.
   private func requests(in app: XCUIApplication) -> String {
-    app.staticTexts["server requests"].label.split(separator: " ").filter { $0 != "auth-me" }.joined(separator: " ")
+    let accountReads: Set<Substring> = ["auth-me", "auth.getPowerPreference", "config.getAutocompleteConfig"]
+    return app.staticTexts["server requests"].label.split(separator: " ")
+      .filter { !accountReads.contains($0) }.joined(separator: " ")
   }
 }

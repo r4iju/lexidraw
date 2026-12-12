@@ -20,6 +20,19 @@ status=0
 xcodebuild test-without-building "$@" -collect-test-diagnostics never \
   -only-testing:EditorUITests/DocumentPreviewUITests || status=$?
 sh scripts/set-ui-keyboard.sh "$udid" japanese
+# Run the software keyboard cases before other scripts attach a hardware
+# keyboard. Keep explicit test selections (including recording) as supplied.
+case " $* " in
+  *" -only-testing"*|*" -skip-testing"*) ;;
+  *)
+    composition=testJapaneseCompositionSavesWhatTheWebEditorSaves
+    native="EditorUITests/EditorUITests/$composition"
+    reference="EditorUITests/ReferenceEditorUITests/$composition"
+    xcodebuild test-without-building "$@" -collect-test-diagnostics never \
+      -only-testing:"$native" -only-testing:"$reference" || status=$?
+    set -- "$@" -skip-testing:"$native" -skip-testing:"$reference"
+    ;;
+esac
 xcodebuild test-without-building "$@" -collect-test-diagnostics never \
   -skip-testing:EditorUITests/DocumentPreviewUITests || status=$?
 exit "$status"

@@ -9,6 +9,11 @@ it can't sign in. The simulator's ad-hoc signing is enough.
 LexicalSwift follows the Lexical version the web editor uses. To upgrade
 Lexical, see [Upgrading Lexical](../../docs/lexical-upgrade.md).
 
+`bun run test:swift` runs the editor and drawing suites in parallel, then
+runs LexidrawKit tests serially. The latter share a process-wide credential
+history. Replacing a fixture key invalidates other tests' pending chat reviews,
+and media processing can block delivery of timed stream callbacks.
+
 ## Native BYOK text
 
 Settings → AI Power uses one OpenRouter key, held in non-synchronizing

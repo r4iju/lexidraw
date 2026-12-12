@@ -102,7 +102,7 @@ final class AccessibilityJourneysUITests: XCTestCase {
     XCTAssertEqual(field.value as? String, "notes", "Dismissing input retains the failed query")
     for _ in 0..<5 {
       if app.buttons["Try Again"].isHittable { break }
-      app.scrollViews.containing(.button, identifier: "Try Again").firstMatch.swipeUp()
+      app.collectionViews.containing(.button, identifier: "Try Again").firstMatch.swipeUp()
     }
     let attachment = XCTAttachment(screenshot: app.screenshot())
     attachment.name = "273-search-maximum-landscape-recovery"

@@ -209,7 +209,7 @@ final class LibraryJourneysUITests: XCTestCase {
     app.staticTexts[longTitle].tap()
     XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Couldn’t load")).firstMatch.exists)
-    app.navigationBars.buttons["BackButton"].firstMatch.tap()
+    app.navigationBars.buttons["Back"].firstMatch.tap()
     XCTAssertTrue(app.staticTexts["Projects plan"].waitForExistence(timeout: 5))
     app.staticTexts["Projects plan"].tap()
     XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 5))

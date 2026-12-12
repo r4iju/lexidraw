@@ -45,6 +45,19 @@ import LexidrawJSON
   }
   func reload() {
     items = entries().filter { ($0["resolved"] == .bool(true)) == showsResolved }
+    if items.isEmpty {
+      var empty = UIContentUnavailableConfiguration.empty()
+      empty.image = UIImage(systemName: "bubble.left.and.bubble.right")
+      empty.text = showsResolved ? "No resolved comments" : "No active comments"
+      empty.secondaryText = showsResolved
+        ? "Comments you resolve will appear here."
+        : "Comments on this document will appear here."
+      tableView.accessibilityLabel = empty.text
+      contentUnavailableConfiguration = empty
+    } else {
+      tableView.accessibilityLabel = nil
+      contentUnavailableConfiguration = nil
+    }
     tableView.reloadData()
     navigationItem.leftBarButtonItem?.title = showsResolved ? "Active" : "Resolved"
   }
