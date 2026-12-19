@@ -7,6 +7,7 @@ struct FolderView: View {
   /// Nil for Home.
   let folder: Place.Folder?
   @Environment(Browser.self) private var browser
+  @Environment(\.browserLayout) private var browserLayout
   @State private var shown: Loaded<Shown> = .loading
 
   /// A folder's contents, where it is, and the tags that could narrow it.
@@ -60,7 +61,7 @@ struct FolderView: View {
     .navigationBarTitleDisplayMode(folder == nil ? .automatic : .inline)
     .modifier(PhoneFolderTitleMenu(place: shown.value?.place))
     .toolbar {
-      if UIDevice.current.userInterfaceIdiom == .pad, let place = shown.value?.place {
+      if (browserLayout ?? .device) == .split, let place = shown.value?.place {
         ToolbarItem(placement: .principal) {
           Menu {
             Breadcrumbs(place: place)
@@ -82,7 +83,7 @@ struct FolderView: View {
           NewMenu(folder: folder)
         }
       }
-      if folder == nil && UIDevice.current.userInterfaceIdiom == .phone {
+      if folder == nil && (browserLayout ?? .device) == .tabs {
         ToolbarItem(placement: .topBarLeading) {
           NavigationLink {
             TrashView(session: session)
@@ -128,9 +129,10 @@ struct FolderView: View {
 /// server leaves out the rest.
 private struct PhoneFolderTitleMenu: ViewModifier {
   let place: Place?
+  @Environment(\.browserLayout) private var browserLayout
 
   @ViewBuilder func body(content: Content) -> some View {
-    if UIDevice.current.userInterfaceIdiom == .phone {
+    if (browserLayout ?? .device) == .tabs {
       content.toolbarTitleMenu {
         if let place { Breadcrumbs(place: place) }
       }
