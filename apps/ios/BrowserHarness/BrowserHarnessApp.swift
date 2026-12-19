@@ -745,7 +745,7 @@ private struct NarrationFixtureScreen: View {
       ProNarrationComposer(flow: flow) { job in
         listener.playNarration(job, to: .init(id: "doc", title: "Private narration fixture"))
       }
-    }.nowPlayingBar(listener)
+    }.nowPlayingBar(listener, layout: .device)
   }
 }
 
@@ -778,7 +778,7 @@ private struct DeviceNarrationFixtureScreen: View {
           listener.playNarration(job, to: .init(id: "doc", title: "Device narration fixture"))
         }
       }
-    }.nowPlayingBar(listener).task {
+    }.nowPlayingBar(listener, layout: .device).task {
       let config = URLSessionConfiguration.ephemeral
       config.protocolClasses = [NativeAIProviderFixture.self]
       let runtime = NativeBYOK(
@@ -819,7 +819,7 @@ private struct SavedRecordingIntegrationScreen: View {
       DeviceNarrationComposer(session: session, document: "doc") { job in
         listener.playNarration(job, to: .init(id: "doc", title: "291 synthetic recording"))
       }
-    }.nowPlayingBar(listener)
+    }.nowPlayingBar(listener, layout: .device)
   }
 }
 

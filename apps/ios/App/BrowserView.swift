@@ -35,10 +35,25 @@ final class Browser {
     case trash
     case folder(Place.Folder)
     case searchFile(SearchResult)
+    /// A file pushed onto the listing, where the tab layout opens files.
+    case file(FileReference)
+
+    var file: FileReference? {
+      switch self {
+      case .file(let file): file
+      case .searchFile(let result): FileReference(result)
+      case .trash, .folder: nil
+      }
+    }
   }
 
-  var path: [Route] = []
-  var file: FileReference?
+  /// Pushed listings and, in the tab layout, the open file.
+  var path: [Route] = [] { didSet { keepOpenSessions() } }
+  /// The file open beside the listing in the split layout.
+  var file: FileReference? { didSet { keepOpenSessions() } }
+  /// What this destination's open files loaded, kept while they stay open so
+  /// a layout change shows them again without reloading.
+  let sessions = OpenFileSessions()
   /// Kept while moving between folders, as the web keeps its query string.
   var tags: Set<String> = []
   /// Bumped to have every screen load again, as when the app comes back.
@@ -52,6 +67,26 @@ final class Browser {
 
   func open(_ folder: Place.Folder) {
     go(to: .folder(folder))
+  }
+
+  /// Moves the open file to where `layout` shows it: beside the listing for
+  /// the split view, or on top of the listing for tabs. Each change keeps the
+  /// file open throughout, so its kept session survives.
+  func adopt(_ layout: BrowserLayout) {
+    switch layout {
+    case .split:
+      guard let open = path.last?.file else { return }
+      file = open
+      path.removeLast()
+    case .tabs:
+      guard let open = file else { return }
+      path.append(.file(open))
+      file = nil
+    }
+  }
+
+  private func keepOpenSessions() {
+    sessions.retain(Set(path.compactMap(\.file?.id) + (file.map { [$0.id] } ?? [])))
   }
 
   func go(to root: Root) {
@@ -92,6 +127,10 @@ struct BrowserView: View {
   @State private var fileNavigation = FileNavigation()
   @State private var navigationEpoch = 0
   @State private var away = false
+  /// The layout shown, which follows the width once its open files have
+  /// moved over, as when an iPhone Duo folds or an iPad window narrows.
+  @State private var layout: BrowserLayout?
+  @Environment(\.horizontalSizeClass) private var width
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -106,9 +145,11 @@ struct BrowserView: View {
     _listener = State(initialValue: Listener(session: session))
   }
 
+  private var shownLayout: BrowserLayout { layout ?? BrowserLayout(width) }
+
   var body: some View {
     Group {
-      if UIDevice.current.userInterfaceIdiom == .phone {
+      if shownLayout == .tabs {
         phoneNavigation
       } else {
         Group {
@@ -129,6 +170,7 @@ struct BrowserView: View {
                 if let file = activeBrowser.file {
                   FileDestination(file: file)
                     .id(file.id)
+                    .environment(\.openFileSessions, activeBrowser.sessions)
                     .toolbar {
                       ToolbarItem(placement: .topBarLeading) {
                         Button("Close file", systemImage: "xmark") {
@@ -159,8 +201,14 @@ struct BrowserView: View {
         })
       }
     }
+    .environment(\.browserLayout, shownLayout)
+    .onChange(of: BrowserLayout(width), initial: true) { _, fits in
+      guard layout != fits else { return }
+      if layout != nil { move(to: fits) }
+      layout = fits
+    }
     .fileActionPresenters(actions)
-    .nowPlayingBar(listener)
+    .nowPlayingBar(listener, layout: shownLayout)
     .onDisappear { listener.stop() }
     .environment(browser)
     .onChange(of: browser.reloads) { search.run() }
@@ -200,6 +248,15 @@ struct BrowserView: View {
     search.select(active: destination == .search)
   }
 
+  /// Carries every destination's place and open file into `layout`.
+  private func move(to layout: BrowserLayout) {
+    for context in [browser, sharedBrowser, search.browser] { context.adopt(layout) }
+    invalidateListingNavigation()
+    phoneSelection = destination
+    column = activeBrowser.file == nil ? .content : .detail
+    browsingColumn = .detail
+  }
+
   private func activate(_ destination: Destination) {
     navigationEpoch += 1
     search.select(active: destination == .search)
@@ -211,7 +268,7 @@ struct BrowserView: View {
 
   private func select(_ destination: Destination) {
     let change = {
-      if UIDevice.current.userInterfaceIdiom == .pad, self.destination == destination, destination == .library {
+      if shownLayout == .split, self.destination == destination, destination == .library {
         browser.show(.home)
       }
       activate(destination)
@@ -304,7 +361,7 @@ struct BrowserView: View {
         if let folder = result.folder { context.path = [.folder(folder)] }
         activate(location)
       }
-      if UIDevice.current.userInterfaceIdiom == .pad {
+      if shownLayout == .split {
         let saved = await fileNavigation.navigate(change)
         guard revealed || isCurrent() else { throw CancellationError() }
         guard saved else { throw SaveBeforeReveal() }
@@ -326,8 +383,13 @@ struct BrowserView: View {
   private func stack(for context: Browser) -> some View {
     @Bindable var context = context
     let epoch = navigationEpoch
+    let tabs = shownLayout == .tabs
     let path = Binding { context.path } set: { path in
-      guard UIDevice.current.userInterfaceIdiom == .phone || (activeBrowser === context && epoch == navigationEpoch) else { return }
+      // A stack the other layout replaced must not clear the retained path.
+      let current = tabs
+        ? shownLayout == .tabs
+        : shownLayout == .split && activeBrowser === context && epoch == navigationEpoch
+      guard current else { return }
       context.path = path
     }
     return NavigationStack(path: path) {
@@ -348,10 +410,13 @@ struct BrowserView: View {
           FolderView(session: session, folder: folder).id(folder.id)
         case .searchFile(let result):
           FileDestination(file: result)
+        case .file(let file):
+          FileDestination(file: file)
         }
       }
     }
     .environment(context)
+    .environment(\.openFileSessions, context.sessions)
   }
 }
 

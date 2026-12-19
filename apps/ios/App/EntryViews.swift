@@ -75,7 +75,7 @@ extension EnvironmentValues {
 }
 
 /// Immutable navigation identity, independent of listing refreshes.
-struct FileReference: FileItem {
+struct FileReference: FileItem, Hashable {
   let id: String
   let title: String
   let kind: Entry.Kind
@@ -110,7 +110,7 @@ struct OpenLink<Label: View>: View {
         .tint(.primary)
         .accessibilityHint("Opens this file beside the listing")
     } else {
-      NavigationLink { FileDestination(file: file) } label: { label }
+      NavigationLink(value: Browser.Route.file(FileReference(file))) { label }
     }
   }
 

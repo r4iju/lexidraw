@@ -130,6 +130,17 @@ import SwiftUI
     }
   }
 
+  /// The session a rebuilt screen takes up for the same revision, or a new one.
+  static func resumed(session: Session, drawing: StoredDrawing, from sessions: OpenFileSessions?) -> DrawingEditing {
+    let key = OpenFileSessions.Key(file: drawing.id, part: "editing")
+    if let (revision, editing) = sessions?.value(key, as: (Date, DrawingEditing).self), revision == drawing.updatedAt {
+      return editing
+    }
+    let editing = DrawingEditing(session: session, drawing: drawing)
+    sessions?.keep((drawing.updatedAt, editing), as: key)
+    return editing
+  }
+
   func saveNow() { Task { await finishSaving() } }
 
   func finishSaving() async -> Bool {
@@ -156,25 +167,32 @@ struct DrawingEditorScreen: View {
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.fileNavigation) private var tabletNavigation
   @Environment(\.phoneDrawingNavigation) private var phoneNavigation
+  @Environment(\.browserLayout) private var browserLayout
+  /// Registers this screen, not the session it may share with the screen a
+  /// layout change replaces, for saving before navigation.
+  @State private var navigationOwner = NSObject()
   @Environment(\.dismiss) private var dismiss
   @State private var leaving = false
 
   private var fileNavigation: FileNavigation? { tabletNavigation ?? phoneNavigation }
 
-  init(session: Session, drawing: StoredDrawing, theme: DrawingTheme, reload: @escaping () async -> Void) {
+  init(
+    session: Session, drawing: StoredDrawing, theme: DrawingTheme, sessions: OpenFileSessions? = nil,
+    reload: @escaping () async -> Void
+  ) {
     self.drawing = drawing
     self.theme = theme
     self.reload = reload
-    _editing = State(initialValue: DrawingEditing(session: session, drawing: drawing))
+    _editing = State(initialValue: DrawingEditing.resumed(session: session, drawing: drawing, from: sessions))
   }
 
   var body: some View {
     EditorCanvas(editing: editing, background: drawing.background, theme: theme)
       .ignoresSafeArea(edges: .bottom)
       .navigationSubtitle(status)
-      .navigationBarBackButtonHidden(UIDevice.current.userInterfaceIdiom == .phone)
+      .navigationBarBackButtonHidden(layout == .tabs)
       .toolbar {
-        if UIDevice.current.userInterfaceIdiom == .phone {
+        if layout == .tabs {
           ToolbarItem(placement: .topBarLeading) {
             Button("Back", systemImage: "chevron.left") {
               guard !leaving else { return }
@@ -207,12 +225,12 @@ struct DrawingEditorScreen: View {
                 .presentationCompactAdaptation(.popover)
             }
         }
-        if UIDevice.current.userInterfaceIdiom != .phone {
+        if layout == .split {
           ToolbarItemGroup(placement: .bottomBar) { toolPicker }
         }
       }
       .safeAreaInset(edge: .bottom) {
-        if UIDevice.current.userInterfaceIdiom == .phone {
+        if layout == .tabs {
           toolPicker.padding(8).background(.bar)
         }
       }
@@ -253,13 +271,15 @@ struct DrawingEditorScreen: View {
       }
       .task { await editing.loadImages() }
       .task { await editing.followSaving() }
-      .onAppear { fileNavigation?.register(editing) { await prepareToLeave() } }
+      .onAppear { fileNavigation?.register(navigationOwner) { await prepareToLeave() } }
       .onDisappear {
-        fileNavigation?.unregister(editing)
+        fileNavigation?.unregister(navigationOwner)
         editing.saveNow()
       }
       .onChange(of: scenePhase) { if scenePhase != .active { editing.saveNow() } }
   }
+
+  private var layout: BrowserLayout { browserLayout ?? .device }
 
   private func prepareToLeave() async -> Bool {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)

@@ -41,4 +41,50 @@ final class FileNavigation {
 extension EnvironmentValues {
   @Entry var fileNavigation: FileNavigation?
   @Entry var phoneDrawingNavigation: FileNavigation?
+  /// Nil outside the browser, where screens keep the device's own layout.
+  @Entry var browserLayout: BrowserLayout?
+  @Entry var openFileSessions: OpenFileSessions?
+}
+
+/// Follows the window's width rather than the device, so folding, rotating
+/// and resizing a window switch it while the app runs.
+enum BrowserLayout: Hashable {
+  /// Destinations in a tab bar; a file opens over its listing.
+  case tabs
+  /// Destinations in a sidebar; a file opens beside its listing.
+  case split
+
+  init(_ width: UserInterfaceSizeClass?) {
+    self = width == .regular ? .split : .tabs
+  }
+
+  @MainActor static var device: BrowserLayout {
+    UIDevice.current.userInterfaceIdiom == .phone ? .tabs : .split
+  }
+}
+
+/// The editing sessions of a browser's open files. A layout change rebuilds
+/// the screens that show them; the new screens take up the same session, with
+/// its unsaved edits and the revision it saves against, instead of loading
+/// the file again and conflicting with the save still under way.
+@MainActor final class OpenFileSessions {
+  struct Key: Hashable {
+    let file: String
+    let part: String
+  }
+
+  private var kept: [Key: Any] = [:]
+
+  func value<Value>(_ key: Key, as type: Value.Type = Value.self) -> Value? {
+    kept[key] as? Value
+  }
+
+  func keep(_ value: Any, as key: Key) {
+    kept[key] = value
+  }
+
+  /// Ends the sessions of files no longer open.
+  func retain(_ files: Set<String>) {
+    kept = kept.filter { files.contains($0.key.file) }
+  }
 }

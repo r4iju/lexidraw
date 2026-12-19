@@ -11,13 +11,13 @@ struct DocumentScreen: View {
   let title: String
 
   var body: some View {
-    FileScreen(what: "the document", title: title, titled: \.title) {
+    FileScreen(what: "the document", title: title, titled: \.title, fetch: {
       let stored = try await session.document(id)
       let settings = try DocumentSettings(state: stored.state, appState: stored.appState)
       let font = try await loadDocumentFont(settings, session: session)
       try Task.checkCancellation()
       return try DocumentEditing(session: session, stored: stored, settings: settings, font: font)
-    } content: { editing, reload in
+    }, kept: .init(file: id, part: "document")) { editing, reload in
       DocumentContent(editing: editing, reload: reload)
         .id(ObjectIdentifier(editing))
     }
@@ -41,6 +41,8 @@ struct DocumentScreen: View {
   var conflict = false
   var copyProblem: String?
   private(set) var copying = false
+  /// The editor showing this session, which outlives the screen that made it.
+  @ObservationIgnored var editorView: EditorView?
 
   init(session: Session, stored: StoredDocument, settings: DocumentSettings, font: DocumentFont)
     throws
@@ -291,7 +293,7 @@ private struct DocumentContent: View {
         }
       }
       .onAppear {
-        fileNavigation?.register(editing) {
+        fileNavigation?.register(editorReference) {
           editorReference.view?.setEditingEnabled(false)
           isEditing = false
           await editing.saveNow()
@@ -302,7 +304,7 @@ private struct DocumentContent: View {
       .task { await suggestions.load(session: editing.session, editor: editorReference.view, title: editing.title, language: editing.settings.language ?? Locale.autoupdatingCurrent.identifier) }
       .onDisappear {
         suggestions.stop()
-        fileNavigation?.unregister(editing)
+        fileNavigation?.unregister(editorReference)
         editorReference.view?.setEditingEnabled(false)
         isEditing = false
         Task { await editing.saveNow() }
@@ -379,6 +381,13 @@ private struct DocumentEditor: UIViewRepresentable {
   let isEditing: Bool
 
   func makeUIView(context: Context) -> NativeEditorHost {
+    // A screen rebuilt by a layout change takes over the session's editor,
+    // with its scroll position, loaded embeds and undo history.
+    if let view = editing.editorView {
+      view.setEditingEnabled(isEditing && editing.mode == .editing)
+      reference.view = view
+      return NativeEditorHost(editor: view)
+    }
     let view = EditorView(
       model: editing.model, isEditable: editing.mode == .editing,
       language: editing.settings.language, font: editing.font)
@@ -415,6 +424,7 @@ private struct DocumentEditor: UIViewRepresentable {
     view.configureNestedEmbeds?(view)
     view.setEditingEnabled(isEditing && editing.mode == .editing)
     reference.view = view
+    editing.editorView = view
     return NativeEditorHost(editor: view)
   }
 
@@ -433,7 +443,16 @@ private struct DocumentEditor: UIViewRepresentable {
     addSubview(editor)
   }
   required init?(coder: NSCoder) { fatalError("NativeEditorHost is made in code") }
-  override func layoutSubviews() { super.layoutSubviews(); editor.frame = bounds }
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    // Text keeps a readable line length on a wide screen, as UIKit's readable
+    // guide sets it for the reader's text size, and stays scrollable edge to edge.
+    let margins = directionalLayoutMargins.leading + directionalLayoutMargins.trailing
+    let beyondReadable = max(bounds.width - margins - readableContentGuide.layoutFrame.width, 0)
+    let margin = EditorView.defaultContentMargin + beyondReadable / 2
+    if editor.contentMargin != margin { editor.contentMargin = margin }
+    editor.frame = bounds
+  }
   override var accessibilityElements: [Any]? {
     get { editor.isAccessibilityElement ? [editor] + editor.visibleEmbeddedAccessibilityViews : [editor] }
     set {}

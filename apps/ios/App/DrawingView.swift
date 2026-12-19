@@ -10,14 +10,15 @@ struct DrawingScreen: View {
   let title: String
   @State private var images: [String: DrawingImage] = [:]
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.openFileSessions) private var sessions
 
   var body: some View {
-    FileScreen(what: "the drawing", title: title, titled: \.title) {
+    FileScreen(what: "the drawing", title: title, titled: \.title, fetch: {
       try await session.drawing(id)
-    } content: { stored, reload in
+    }, kept: .init(file: id, part: "drawing")) { stored, reload in
       let theme: DrawingTheme = colorScheme == .dark ? .dark : .light
       if stored.access == .edit {
-        DrawingEditorScreen(session: session, drawing: stored, theme: theme, reload: reload)
+        DrawingEditorScreen(session: session, drawing: stored, theme: theme, sessions: sessions, reload: reload)
           .id(stored.updatedAt)
       } else {
         DrawingCanvas(elements: stored.elements, background: stored.background, theme: theme, images: images)

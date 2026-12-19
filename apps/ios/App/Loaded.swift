@@ -43,6 +43,7 @@ extension View {
   ) -> some View {
     overlay {
       GeometryReader { geometry in
+        let clear = geometry.clearOfFold
         ScrollView {
           VStack {
             switch loaded {
@@ -62,11 +63,37 @@ extension View {
               EmptyView()
             }
           }
-          .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+          .frame(width: clear.width, height: nil)
+          .frame(minHeight: clear.height)
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
         .allowsHitTesting(loaded.value.map(isEmpty) ?? true)
       }
     }
+  }
+}
+
+extension GeometryProxy {
+  /// The part of this view before a half-open fold, where a centered message
+  /// and its buttons stay off the hinge: above it when the screen lies flat
+  /// like a laptop, and on the leading side when it stands like a book. All
+  /// of the view when nothing divides it.
+  var clearOfFold: CGRect {
+    let bounds = CGRect(origin: .zero, size: size)
+    #if compiler(>=6.4)
+    if #available(iOS 27.1, *) {
+      for region in reservedRegions(kind: .division) where region.isActive {
+        let fold = region.frame
+        guard fold.intersects(bounds) else { continue }
+        if fold.width >= fold.height, fold.minY > size.height / 4 {
+          return CGRect(x: 0, y: 0, width: size.width, height: fold.minY)
+        } else if fold.height > fold.width, fold.minX > size.width / 4 {
+          return CGRect(x: 0, y: 0, width: fold.minX, height: size.height)
+        }
+      }
+    }
+    #endif
+    return bounds
   }
 }
 
@@ -107,20 +134,35 @@ struct FileScreen<Value, Content: View>: View {
   let title: String
   let titled: (Value) -> String
   let fetch: () async throws -> Value
+  /// Where the open browser keeps what loaded, for a screen rebuilt by a
+  /// layout change to show again without fetching.
+  var kept: OpenFileSessions.Key?
   @ViewBuilder let content: (Value, _ reload: @escaping () async -> Void) -> Content
   @State private var loaded: Loaded<Value> = .loading
+  @Environment(\.openFileSessions) private var sessions
 
   var body: some View {
+    let shown = shown
     Group {
-      if let value = loaded.value { content(value, load) } else { Color.clear }
+      if let value = shown.value { content(value, load) } else { Color.clear }
     }
-    .overlay(for: loaded, what: what, retry: load)
-    .navigationTitle(loaded.value.map(titled) ?? title)
+    .overlay(for: shown, what: what, retry: load)
+    .navigationTitle(shown.value.map(titled) ?? title)
     .navigationBarTitleDisplayMode(.inline)
-    .task { await load() }
+    .task {
+      if let value = keptValue { loaded = .loaded(value) } else { await load() }
+    }
+  }
+
+  private var keptValue: Value? { kept.flatMap { sessions?.value($0, as: Value.self) } }
+
+  private var shown: Loaded<Value> {
+    if case .loading = loaded, let value = keptValue { .loaded(value) } else { loaded }
   }
 
   private func load() async {
-    if let result = await Loaded.from(fetch) { loaded = result }
+    guard let result = await Loaded.from(fetch) else { return }
+    loaded = result
+    if let kept, let value = result.value { sessions?.keep(value, as: kept) }
   }
 }

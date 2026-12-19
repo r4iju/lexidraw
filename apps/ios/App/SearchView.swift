@@ -81,10 +81,13 @@ struct SearchStack: View {
             FolderView(session: session, folder: folder).id(folder.id)
           case .searchFile(let result):
             FileDestination(file: result)
+          case .file(let file):
+            FileDestination(file: file)
           }
         }
     }
     .environment(search.browser)
+    .environment(\.openFileSessions, search.browser.sessions)
   }
 }
 
@@ -247,12 +250,13 @@ private struct SearchView: View {
   }
 }
 
-/// A tablet split view has no phone destination bar to hide.
+/// A split view has no destination bar to hide.
 private struct PhoneSearchDestinations: ViewModifier {
   let hidden: Bool
+  @Environment(\.browserLayout) private var browserLayout
 
   @ViewBuilder func body(content: Content) -> some View {
-    if UIDevice.current.userInterfaceIdiom == .phone {
+    if (browserLayout ?? .device) == .tabs {
       content.toolbar(hidden ? .hidden : .automatic, for: .tabBar)
     } else {
       content

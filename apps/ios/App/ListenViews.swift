@@ -39,9 +39,9 @@ struct ListenButton: View {
 
 extension View {
   /// The listen under way, at the foot of the screen above the content.
-  func nowPlayingBar(_ listener: Listener) -> some View {
+  func nowPlayingBar(_ listener: Listener, layout: BrowserLayout) -> some View {
     Group {
-      if UIDevice.current.userInterfaceIdiom == .pad {
+      if layout == .split {
         // Split-view columns do not inherit an outer bottom inset reliably.
         // Give the player its own space so every column keeps usable controls.
         VStack(spacing: 0) {
