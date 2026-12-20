@@ -130,6 +130,9 @@ struct BrowserView: View {
   /// The layout shown, which follows the width once its open files have
   /// moved over, as when an iPhone Duo folds or an iPad window narrows.
   @State private var layout: BrowserLayout?
+  /// The hinge of an iPhone Duo standing half open like a book, where the
+  /// two visible columns meet so neither pane runs across the fold.
+  @State private var bookFold: CGFloat?
   @Environment(\.horizontalSizeClass) private var width
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -164,7 +167,8 @@ struct BrowserView: View {
               sidebar
             } content: {
               listing
-                .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
+                .navigationSplitViewColumnWidth(min: bookFold ?? 320, ideal: bookFold ?? 380,
+                  max: bookFold ?? 460)
             } detail: {
               NavigationStack {
                 if let file = activeBrowser.file {
@@ -185,12 +189,25 @@ struct BrowserView: View {
                 }
               }
             }
-            .onGeometryChange(for: Bool.self) { $0.size.width >= 1100 } action: { wide in
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 1100 && $0.bookFold == nil } action: { wide in
               columns = wide ? .all : .doubleColumn
+            }
+            .task {
+              // A file opened beside a shown sidebar keeps it until the
+              // visibility changes, so step through it to hide it on a hinge.
+              guard bookFold != nil else { return }
+              columns = .all
+              await Task.yield()
+              columns = .doubleColumn
             }
           }
         }
         .navigationSplitViewStyle(.balanced)
+        .onGeometryChange(for: CGFloat?.self) { $0.bookFold } action: { fold in
+          bookFold = fold
+          // Two columns meet on the hinge; a third would cross it.
+          if fold != nil, activeBrowser.file != nil { columns = .doubleColumn }
+        }
         .environment(\.fileNavigation, fileNavigation)
         .environment(\.openFile, { file in
           fileNavigation.perform {
@@ -228,8 +245,14 @@ struct BrowserView: View {
 
   private var sidebar: some View {
     Sidebar(session: session, destination: destination, select: select, openFolder: openFolder, openTrash: openTrash)
-      .navigationSplitViewColumnWidth(min: typeSize.isAccessibilitySize ? 300 : 220,
-        ideal: typeSize.isAccessibilitySize ? 340 : 250, max: 400)
+      .navigationSplitViewColumnWidth(min: sidebarFold ?? (typeSize.isAccessibilitySize ? 300 : 220),
+        ideal: sidebarFold ?? (typeSize.isAccessibilitySize ? 340 : 250), max: sidebarFold ?? 400)
+  }
+
+  /// Beside a listing, the sidebar ends on a book hinge. Beside an open file
+  /// it keeps its usual width; the listing meets the file there instead.
+  private var sidebarFold: CGFloat? {
+    activeBrowser.file == nil ? bookFold : nil
   }
 
   @ViewBuilder
