@@ -95,6 +95,24 @@ extension GeometryProxy {
     #endif
     return bounds
   }
+
+  /// Where a half-open fold divides this view into left and right pages, as
+  /// when the phone stands like a book, so split panes can meet on the hinge.
+  /// Nil when nothing divides it that way.
+  var bookFold: CGFloat? {
+    #if compiler(>=6.4)
+    if #available(iOS 27.1, *) {
+      let bounds = CGRect(origin: .zero, size: size)
+      for region in reservedRegions(kind: .division) where region.isActive {
+        let fold = region.frame
+        if fold.intersects(bounds), fold.height > fold.width, fold.minX > size.width / 4 {
+          return fold.minX
+        }
+      }
+    }
+    #endif
+    return nil
+  }
 }
 
 /// Intrinsic content height lets recovery copy and actions scroll even when the
