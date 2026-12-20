@@ -188,7 +188,7 @@ struct DrawingEditorScreen: View {
 
   var body: some View {
     EditorCanvas(editing: editing, background: drawing.background, theme: theme)
-      .ignoresSafeArea(edges: .bottom)
+      .ignoresSafeArea(edges: [.horizontal, .bottom])
       .navigationSubtitle(status)
       .navigationBarBackButtonHidden(layout == .tabs)
       .toolbar {
@@ -231,7 +231,7 @@ struct DrawingEditorScreen: View {
       }
       .safeAreaInset(edge: .bottom) {
         if layout == .tabs {
-          toolPicker.padding(8).background(.bar)
+          toolPicker.padding(8).frame(maxWidth: .infinity).background(.bar)
         }
       }
       .alert("Someone else changed this drawing", isPresented: .constant(editing.status == .conflict)) {

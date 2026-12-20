@@ -298,7 +298,7 @@ private struct EmbeddedDrawingPreview: View {
         if let scene = try? EmbeddedScene(data) {
           DrawingCanvas(elements: scene.elements, background: scene.background,
             theme: colorScheme == .dark ? .dark : .light, images: images)
-            .ignoresSafeArea(edges: .bottom)
+            .ignoresSafeArea(edges: [.horizontal, .bottom])
             .task { await scene.images { images[$0] = $1 } }
         } else {
           ContentUnavailableView("Drawing unavailable", systemImage: "exclamationmark.triangle")
@@ -333,7 +333,7 @@ private struct EmbeddedDrawingScreen: View {
       Group {
         if let editing, let scene {
           EditorCanvas(editing: editing, background: scene.background, theme: theme)
-            .ignoresSafeArea(edges: .bottom)
+            .ignoresSafeArea(edges: [.horizontal, .bottom])
             .toolbar {
               ToolbarItem(placement: .cancellationAction) { Button("Cancel") { cancel() } }
               ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.accessibilityIdentifier("save embedded drawing") }
