@@ -49,3 +49,7 @@ Once registered, Delivery handles production releases from merged `master` using
 [`.delivery.json`](.delivery.json). For each app it pulls and builds locally,
 uploads with `prun --vercel deploy --prod`, and runs the production health
 check. Keep Git-triggered Vercel deployments disabled.
+
+Delivery does not release the iOS app. TestFlight builds go up only with
+`~/.ai/bin/testflight` (the `testflight` skill), configured by
+[`testflight.json`](testflight.json); `apps/ios/README.md` has the details.

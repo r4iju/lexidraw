@@ -12,9 +12,9 @@ settings:
     APP_BUNDLE_IDENTIFIER: xyz.raiju.lexidraw
     DEVELOPMENT_TEAM: C7X9BCC7LP
     CODE_SIGN_STYLE: Automatic
-    # The version people see; the build number is the CI run's. The App Store
-    # takes an extension only at its app's version and build.
-    MARKETING_VERSION: "0.1.0"
+    # The one place the version people see is set. The testflight tool sets
+    # the build number from App Store Connect, for the app and its extension.
+    MARKETING_VERSION: "1.2"
     CURRENT_PROJECT_VERSION: "1"
     LEXIDRAW_SERVER_URL: https://lexidraw.vercel.app
     TARGETED_DEVICE_FAMILY: "1,2"

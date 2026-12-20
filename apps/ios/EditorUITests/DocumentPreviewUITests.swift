@@ -261,7 +261,7 @@ final class DocumentPreviewUITests: XCTestCase {
     let editor = app.textViews.firstMatch
     editor.tap()
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-    if app.buttons["Continue"].exists { app.buttons["Continue"].tap() }
+    if app.buttons["Continue"].exists { app.buttons["Continue"].firstMatch.tap() }
     for character in "hel" {
       let lower = app.keyboards.keys[String(character)]
       let key = lower.exists ? lower : app.keyboards.keys[String(character).uppercased()]
@@ -292,7 +292,7 @@ final class DocumentPreviewUITests: XCTestCase {
     let editor = app.textViews.firstMatch
     editor.tap()
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-    if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].tap() }
+    if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].firstMatch.tap() }
     func keyCenter(_ name: String) -> CGPoint {
       let lower = app.keyboards.keys[name]
       let key = lower.exists ? lower : app.keyboards.keys[name.uppercased()]
@@ -318,11 +318,15 @@ final class DocumentPreviewUITests: XCTestCase {
     // Resolve the real keyboard geometry before the run. Repeated accessibility
     // lookups between gestures can exceed the editor's two-second swipe window
     // on CI, turning the intended burst into separate user input turns.
-    let w = keyCenter("w"), e = keyCenter("e"), t = keyCenter("t"), o = keyCenter("o")
-    swipe(w, e)
+    // Each word spans several keys: a drag between neighbouring keys can
+    // reach the editor as one tapped letter rather than a swiped word.
+    let u = keyCenter("u"), p = keyCenter("p"), t = keyCenter("t"), o = keyCenter("o")
+    swipe(u, p)
     swipe(t, o)
     let swiped = try XCTUnwrap(editor.value as? String)
-    XCTAssertEqual(swiped.split(whereSeparator: \.isWhitespace).count, afterFirstWord.split(whereSeparator: \.isWhitespace).count + 2)
+    let swipedWords = swiped.split(whereSeparator: \.isWhitespace).dropFirst(2)
+    XCTAssertEqual(swipedWords.count, 2, swiped)
+    XCTAssertTrue(swipedWords.allSatisfy { $0.count > 1 }, swiped)
     XCTAssertTrue(swiped.hasPrefix(afterFirstWord.trimmingCharacters(in: .newlines)))
     editor.typeKey(XCUIKeyboardKey.shift.rawValue, modifierFlags: [])
     editor.typeKey(XCUIKeyboardKey.F13.rawValue, modifierFlags: .shift)

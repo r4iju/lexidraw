@@ -1,0 +1,11 @@
+{
+  "targets": {
+    "ios": {
+      "project": "apps/ios/Lexidraw.xcodeproj",
+      "scheme": "Lexidraw",
+      "platform": "ios",
+      "prepare": "cd apps/ios && xcodegen generate",
+      "groups": ["Internal"]
+    }
+  }
+}
