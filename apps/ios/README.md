@@ -154,18 +154,21 @@ listing, the sidebar and the breadcrumbs, by tap and by click.
 
 ## TestFlight
 
-The **iOS TestFlight** workflow runs by hand on `master`. It tests, archives,
-signs and uploads a build numbered by the run. What it needs, set up once by
-hand:
+TestFlight builds go up only through the shared `testflight` tool (see the
+`testflight` skill), from a clean checkout of `master` on the Mac:
 
-- An App Store Connect app record for `xyz.raiju.lexidraw`, with no
-  capabilities, and the share extension's bundle ID
-  `xyz.raiju.lexidraw.share` registered in the developer portal.
-- An App Store Connect API team key (App Manager), as the repository secrets
-  `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` (the whole `.p8`), and the
-  team ID as the variable `APPLE_TEAM_ID`.
-- An internal TestFlight group with automatic distribution. An upload from
-  `xcodebuild` can't name a group, so this is what gets each build to testers.
+```sh
+~/.ai/bin/testflight --check   # prepare, archive, sign and verify; no upload
+~/.ai/bin/testflight           # the same, then upload to the Internal group
+```
+
+[`testflight.json`](../../testflight.json) runs `xcodegen generate` and
+archives the **Lexidraw** scheme, app and share extension. The version is
+`MARKETING_VERSION` in `project.yml`; raise it there for a new train. The
+tool takes the build number from App Store Connect (the highest for that
+version, plus one) and signs both bundles, so nothing in the repository
+names a build number, profile or certificate. The **Internal** TestFlight
+group has every build.
 
 ## Decisions
 
@@ -176,7 +179,6 @@ hand:
   sort the web saves in a cookie.
 - A device signs in under its model name, "iPhone" or "iPad", so two phones
   share a name in the web's list of API tokens.
-- The TestFlight group is set up by hand, as above.
 - A new file asks for its name straight away, as a new folder in Files does.
   The web opens the new file instead, which the app cannot do yet.
 - Documents autosave after edits pause, exporting state at save time rather
