@@ -23,7 +23,7 @@ struct DrawingScreen: View {
       } else {
         DrawingCanvas(elements: stored.elements, background: stored.background, theme: theme, images: images)
           .id(stored.updatedAt)
-          .ignoresSafeArea(edges: .bottom)
+          .ignoresSafeArea(edges: [.horizontal, .bottom])
           .task(id: stored.updatedAt) {
             await DrawingImages.load(for: stored.elements, drawing: stored.id, session: session) {
               images[$0] = $1
