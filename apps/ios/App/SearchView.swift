@@ -100,6 +100,10 @@ private struct SearchView: View {
   @State private var revealFailure: String?
   @State private var revealRequest: Task<Void, Never>?
   @State private var revealAttempt: UUID?
+  /// A short window, such as a phone or the iPhone Duo's outer display in
+  /// landscape, where the keyboard leaves room for only a result or two.
+  @Environment(\.verticalSizeClass) private var height
+  private var short: Bool { height == .compact }
 
   var body: some View {
     List {
@@ -131,10 +135,14 @@ private struct SearchView: View {
       case .results(let results):
         Section {
           ForEach(results) { result in
-            VStack(alignment: .leading, spacing: 0) {
+            let place = result.folder?.title ?? "Library or Shared"
+            let caption = "In \(place) · Updated \(result.updatedAt.formatted(.relative(presentation: .named)))"
+            // One row per result, so a short screen with the keyboard up
+            // still lists several.
+            HStack(spacing: 4) {
               if result.kind != .folder, let openFile {
                 Button { openFile(result) } label: {
-                  FileRow(file: result, caption: "Updated \(result.updatedAt.formatted(.relative(presentation: .named)))")
+                  FileRow(file: result, caption: caption)
                 }
                 .buttonStyle(.borderless)
                 .tint(.primary)
@@ -142,7 +150,7 @@ private struct SearchView: View {
                 NavigationLink(value: result.kind == .folder
                   ? Browser.Route.folder(Place.Folder(id: result.id, title: result.title))
                   : .searchFile(result)) {
-                  FileRow(file: result, caption: "Updated \(result.updatedAt.formatted(.relative(presentation: .named)))")
+                  FileRow(file: result, caption: caption)
                 }
               }
               Button {
@@ -161,32 +169,31 @@ private struct SearchView: View {
                   }
                 }
               } label: {
-                HStack {
-                  Label("In \(result.folder?.title ?? "Library or Shared")", systemImage: "folder")
-                  Spacer()
+                Group {
                   if revealing == result.id {
                     ProgressView()
                   } else {
-                    Image(systemName: "arrow.up.forward").accessibilityHidden(true)
+                    Image(systemName: "folder")
                   }
                 }
-                .font(.subheadline)
-                .frame(minHeight: 44)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
               }
-              .accessibilityLabel("Reveal \(result.title) in \(result.folder?.title ?? "Library or Shared")")
+              .accessibilityLabel("Reveal \(result.title) in \(place)")
               .accessibilityValue(revealing == result.id ? "Finding location" : "")
               .disabled(revealing != nil)
               .buttonStyle(.borderless)
             }
-            .padding(.vertical, 4)
             .contextMenu { ListenButton(file: result) }
           }
         } header: {
-          HStack {
-            Text(results.count == 1 ? "1 matching title" : "\(results.count) matching titles")
-            Spacer()
-            clearButton
+          // The search field clears too, so a short list keeps its rows.
+          if !short {
+            HStack {
+              Text(results.count == 1 ? "1 matching title" : "\(results.count) matching titles")
+              Spacer()
+              clearButton
+            }
           }
         }
         Text("Search titles across all files you can access. Document contents aren’t searched.")
@@ -210,6 +217,7 @@ private struct SearchView: View {
       }
     }
     .scrollDismissesKeyboard(.interactively)
+    .contentMargins(.top, short ? 0 : nil, for: .scrollContent)
     .alert("Couldn’t reveal file", message: $revealFailure)
     .onChange(of: search.interactionID) { invalidateReveal() }
     .onChange(of: search.browser.path) { invalidateReveal() }
