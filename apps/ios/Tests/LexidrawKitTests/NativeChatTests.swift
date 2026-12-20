@@ -55,6 +55,8 @@ private final class NativeChatKey: TokenStore, @unchecked Sendable {
   func delete() throws { value = nil }
 }
 private final class NativeChatProbe: URLProtocol, @unchecked Sendable {
+  /// Holds the rest of the stream until the test has seen the first chunk.
+  static let rest = DispatchSemaphore(value: 0)
   override class func canInit(with request: URLRequest) -> Bool { true }
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
   override func startLoading() {
@@ -73,7 +75,8 @@ private final class NativeChatProbe: URLProtocol, @unchecked Sendable {
         headerFields: ["Content-Type": "text/event-stream"])!, cacheStoragePolicy: .notAllowed)
     client?.urlProtocol(
       self, didLoad: Data("data: {\"choices\":[{\"delta\":{\"content\":\"The \"}}]}\n\n".utf8))
-    DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { [self] in
+    DispatchQueue.global().async { [self] in
+      Self.rest.wait()
       client?.urlProtocol(
         self,
         didLoad: Data(
@@ -90,13 +93,19 @@ extension NativeChatTests {
     let byok = NativeBYOK(store: NativeChatKey(), configuration: config, chatFixture: true)
     let reference = try byok.credentialReference()
     var updates: [String] = []
+    let (texts, text) = AsyncStream.makeStream(of: String.self)
     let task = Task {
-      try await byok.chat(
+      defer { text.finish() }
+      return try await byok.chat(
         NativeChatInput(prompt: "Hi", messages: [.init(role: "assistant", content: "Earlier.")]),
-        reference: reference, onText: { updates.append($0) })
+        reference: reference, onText: { updates.append($0); text.yield($0) })
     }
-    try await Task.sleep(for: .milliseconds(50))
+    for await first in texts {
+      #expect(first == "The ")
+      break
+    }
     #expect(updates == ["The "])
+    NativeChatProbe.rest.signal()
     #expect(try await task.value == "The answer.")
     #expect(updates == ["The ", "The answer."])
     try byok.removeKey()
