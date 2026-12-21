@@ -69,6 +69,7 @@ final class EditorCanvasView: UIView, UIGestureRecognizerDelegate, UITextViewDel
     self.editing = editing
     self.background = background
     super.init(frame: .zero)
+    editor.minimumTouchTarget = 44
     backgroundColor = UIColor(cgColor: theme.color(background))
     isMultipleTouchEnabled = true
     contentMode = .redraw
@@ -216,18 +217,35 @@ final class EditorCanvasView: UIView, UIGestureRecognizerDelegate, UITextViewDel
       context.restoreGState()
     }
     context.setFillColor(UIColor.systemBackground.cgColor)
+    if lastPointer == .touch {
+      context.setLineWidth(2)
+      if let rotation = overlay.handles.first(where: { $0.name == "rotation" }),
+        let north = overlay.handles.first(where: { $0.name == "n" }) {
+        let from = screenRect(north.bounds)
+        let to = screenRect(rotation.bounds)
+        context.move(to: CGPoint(x: from.midX, y: from.midY))
+        context.addLine(to: CGPoint(x: to.midX, y: to.midY))
+        context.strokePath()
+      }
+    }
     for handle in overlay.handles {
       let rect = screenRect(handle.bounds)
       context.saveGState()
       context.translateBy(x: rect.midX, y: rect.midY)
       context.rotate(by: handle.angle)
-      let local = CGRect(x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height)
+      // Keep the ink visible under the larger touch targets.
+      let rotation = handle.name == "rotation"
+      let size = lastPointer == .touch ? (rotation ? 26.0 : 16.0) : rect.width
+      let local = CGRect(x: -size / 2, y: -size / 2, width: size, height: size)
       let path =
-        handle.name == "rotation"
+        rotation
         ? CGPath(ellipseIn: local, transform: nil)
         : CGPath(roundedRect: local, cornerWidth: 2, cornerHeight: 2, transform: nil)
       context.addPath(path)
       context.drawPath(using: .fillStroke)
+      if rotation && lastPointer == .touch {
+        UIImage(systemName: "arrow.clockwise")?.withTintColor(tintColor).draw(in: local.insetBy(dx: 5, dy: 5))
+      }
       context.restoreGState()
     }
   }

@@ -437,7 +437,7 @@ private struct DocumentEditor: UIViewRepresentable {
     guard window != nil, editor.superview !== self else { return }
     addSubview(editor)
     setNeedsLayout()
-    guard editor.isEditable else { return }
+    guard editor.isEditable, !editor.keyboardDismissed else { return }
     Task { @MainActor [weak self] in
       guard let self, editor.superview === self, window != nil, editor.isEditable else { return }
       _ = editor.becomeFirstResponder()

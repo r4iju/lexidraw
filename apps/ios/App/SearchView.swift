@@ -120,6 +120,87 @@ private struct SearchView: View {
   }
 
   var body: some View {
+    let epoch = search.navigationEpoch
+    return VStack(spacing: 0) {
+      queryField
+      results
+    }
+    .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+    .alert("Couldn’t reveal file", message: $revealFailure)
+    .onChange(of: search.interactionID) { invalidateReveal() }
+    .onChange(of: search.browser.path) { invalidateReveal() }
+    .onChange(of: search.browser.file?.id) { invalidateReveal() }
+    .navigationTitle("Search")
+    .navigationBarTitleDisplayMode(.inline)
+    .accountControl()
+    .toolbar(enteringQuery && search.browser.path.isEmpty ? .hidden : .automatic, for: .navigationBar)
+    .task(id: epoch) {
+      if search.active && search.enteringQuery && search.browser.path.isEmpty && search.browser.file == nil {
+        await Task.yield()
+        guard !Task.isCancelled else { return }
+        enteringQuery = true
+      }
+    }
+    .onChange(of: enteringQuery) { _, focused in
+      guard search.active, search.navigationEpoch == epoch else { return }
+      search.enteringQuery = focused
+    }
+    // A pushed editor owns tab-bar visibility; ending search focus must yield to it.
+    .modifier(PhoneSearchDestinations(hidden: enteringQuery && search.browser.path.isEmpty))
+    .onSubmit(of: .search) { enteringQuery = false }
+  }
+
+  // Keep the field outside the scrolling list so a restored row can never
+  // come to rest behind its controls.
+  private var queryField: some View {
+    HStack(spacing: 12) {
+      HStack(spacing: 0) {
+        Image(systemName: "magnifyingglass")
+          .foregroundStyle(Color.supportingText)
+          .padding(.leading, 14)
+          .padding(.trailing, 8)
+          .accessibilityHidden(true)
+        TextField("Search all file titles", text: $search.query,
+          prompt: Text(typeSize.isAccessibilitySize ? "Titles" : "Search all file titles")
+            .foregroundStyle(Color.supportingText))
+          .accessibilityIdentifier("file search")
+          .accessibilityAddTraits(.isSearchField)
+          .textFieldStyle(.plain)
+          .focused($enteringQuery)
+          .submitLabel(.search)
+          .autocorrectionDisabled()
+          .textInputAutocapitalization(.never)
+          .frame(minHeight: 48)
+          .padding(.vertical, typeSize.isAccessibilitySize ? 6 : 0)
+        if !search.query.isEmpty {
+          Button { search.query = "" } label: {
+            Image(systemName: "xmark.circle.fill")
+              .frame(minWidth: 44, minHeight: 44)
+              .contentShape(.rect)
+          }
+          .foregroundStyle(Color.supportingText)
+          .accessibilityLabel("Clear text")
+        }
+      }
+      .padding(.trailing, search.query.isEmpty ? 14 : 4)
+      .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+      .overlay { Capsule().strokeBorder(.separator, lineWidth: 0.5) }
+      .contentShape(.capsule)
+      .onTapGesture { enteringQuery = true }
+      if enteringQuery {
+        Button { enteringQuery = false } label: {
+          Text("Done").fontWeight(.medium).frame(minWidth: 44, minHeight: 44)
+        }
+        .fixedSize()
+        .accessibilityLabel("Hide keyboard")
+      }
+    }
+    .padding(.horizontal, 32)
+    .padding(.top, enteringQuery ? 8 : 0)
+    .padding(.bottom, 8)
+  }
+
+  private var results: some View {
     List {
       switch search.state {
       case .idle:
@@ -145,7 +226,7 @@ private struct SearchView: View {
             HStack {
               Text("No matching titles").font(.headline).fixedSize(horizontal: false, vertical: true)
               Spacer()
-              clearButton.labelStyle(.iconOnly).buttonStyle(.borderless)
+              compactClearButton
             }
           } else {
             ContentMessage(title: "No matching titles", symbol: "magnifyingglass",
@@ -159,10 +240,7 @@ private struct SearchView: View {
       case .results(let results):
         Section {
           ForEach(results) { result in
-            let place = result.folder?.title ?? "Library or Shared"
-            let caption = typeSize.isAccessibilitySize
-              ? "In \(place)"
-              : "In \(place) · Updated \(result.updatedAt.formatted(.relative(presentation: .named)))"
+            let caption = caption(for: result)
             // One row per result, so a short screen with the keyboard up
             // still lists several.
             HStack(spacing: 4) {
@@ -205,7 +283,7 @@ private struct SearchView: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
               }
-              .accessibilityLabel("Reveal \(result.title) in \(place)")
+              .accessibilityLabel(result.folder.map { "Reveal \(result.title) in \($0.title)" } ?? "Reveal \(result.title)")
               .accessibilityValue(revealing == result.id ? "Finding location" : "")
               .disabled(revealing != nil)
               .buttonStyle(.borderless)
@@ -220,9 +298,7 @@ private struct SearchView: View {
               Text(results.count == 1 ? "1 match" : "\(results.count) matches")
                 .foregroundStyle(Color.primary)
               Spacer()
-              Button("Clear", action: clearQuery)
-                .frame(minWidth: 44, minHeight: 44)
-                .accessibilityLabel("Clear query")
+              compactClearButton
             }
           }
         }
@@ -235,6 +311,7 @@ private struct SearchView: View {
       }
     }
     .modifier(ListingPosition(ids: resultIDs))
+    .scrollContentBackground(.hidden)
     .overlay {
       if case .idle = search.state {
         GeometryReader { geometry in
@@ -249,6 +326,8 @@ private struct SearchView: View {
               } else {
                 ContentMessage(title: "Find a file", symbol: "magnifyingglass",
                   description: "Search titles across all files you can access. Document contents aren’t searched.") { EmptyView() }
+                  .padding(.horizontal, 8)
+                  .frame(maxWidth: 520)
               }
             }
             .frame(maxWidth: .infinity, minHeight: geometry.clearOfFold.height)
@@ -259,35 +338,6 @@ private struct SearchView: View {
     }
     .scrollDismissesKeyboard(.interactively)
     .contentMargins(.top, short || enteringQuery ? 0 : nil, for: .scrollContent)
-    .alert("Couldn’t reveal file", message: $revealFailure)
-    .onChange(of: search.interactionID) { invalidateReveal() }
-    .onChange(of: search.browser.path) { invalidateReveal() }
-    .onChange(of: search.browser.file?.id) { invalidateReveal() }
-    .navigationTitle("Search")
-    .navigationBarTitleDisplayMode(.inline)
-    .accountControl()
-    .searchable(text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
-      prompt: typeSize.isAccessibilitySize ? "Titles" : "Search all file titles")
-    .searchFocused($enteringQuery)
-    .onAppear {
-      if search.active && search.enteringQuery && search.browser.path.isEmpty && search.browser.file == nil {
-        enteringQuery = true
-      }
-    }
-    .onChange(of: enteringQuery) { _, focused in search.enteringQuery = focused }
-    // A pushed editor owns tab-bar visibility; ending search focus must yield to it.
-    .modifier(PhoneSearchDestinations(hidden: enteringQuery && search.browser.path.isEmpty))
-    .onSubmit(of: .search) { enteringQuery = false }
-    .autocorrectionDisabled()
-    .textInputAutocapitalization(.never)
-    .toolbar {
-      ToolbarItem(placement: .keyboard) {
-        Button("Hide keyboard", systemImage: "keyboard.chevron.compact.down") {
-          enteringQuery = false
-          UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        }
-      }
-    }
   }
 
   private func invalidateReveal() {
@@ -303,9 +353,25 @@ private struct SearchView: View {
     search.query = ""
   }
 
+  private func caption(for result: SearchResult) -> String {
+    let location = result.folder.map { "In \($0.title)" }
+    if typeSize.isAccessibilitySize { return location ?? "" }
+    let age = result.updatedAt.formatted(.relative(presentation: .named))
+    return location.map { "\($0) · Updated \(age)" } ?? age
+  }
+
+  private var compactClearButton: some View {
+    Button(action: clearQuery) {
+      Text("Clear").frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+    }
+    .fixedSize()
+    .buttonStyle(.borderless)
+    .accessibilityLabel("Clear query")
+  }
+
   private var clearButton: some View {
     Button(action: clearQuery) {
-      Label("Clear query", systemImage: "xmark.circle")
+      Text("Clear query")
         .frame(minWidth: 44, minHeight: 44)
         .contentShape(.rect)
     }

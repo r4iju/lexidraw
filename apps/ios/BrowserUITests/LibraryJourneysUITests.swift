@@ -126,7 +126,7 @@ final class LibraryJourneysUITests: XCTestCase {
 
   func testSharedFilesOpenWithoutTheirParentAndActionsRespectEachFilesAccess() {
     app.tabBars.buttons["Shared"].tap()
-    XCTAssertTrue(app.staticTexts["Shared files"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.navigationBars["Shared"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.staticTexts["Private team brief"].exists)
     XCTAssertFalse(app.buttons["New"].exists)
     app.buttons["Actions for Private team brief"].tap()

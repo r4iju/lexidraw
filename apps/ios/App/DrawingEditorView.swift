@@ -229,7 +229,18 @@ struct DrawingEditorScreen: View {
         }
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
-        toolPicker.padding(.horizontal, 12).frame(maxWidth: .infinity).background(.bar)
+        GeometryReader { geometry in
+          let available = geometry.size.width
+          let minimum = CGFloat(DrawingTool.allCases.count) * 44
+          let width = min(400, available, max(minimum, available - 64))
+          // The side rail already clears its edge. On narrow screens use
+          // the gap beside it to keep the first tool clear of the other edge.
+          let center = (available - width) / 2
+          let origin = geometry.safeAreaInsets.trailing >= 32 ? max(32, center) : center
+          toolPicker.frame(width: width).offset(x: origin)
+        }
+        .frame(height: 48)
+        .background(.bar)
       }
       .alert("Someone else changed this drawing", isPresented: .constant(editing.status == .conflict)) {
         Button("Keep My Changes") { editing.keepMine() }

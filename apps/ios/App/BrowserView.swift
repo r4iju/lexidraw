@@ -231,9 +231,6 @@ struct BrowserView: View {
             }
           }
         }
-        // The search drawer must be present when the split view installs
-        // its navigation bar, including on a switch from another destination.
-        .id(destination == .search)
         .navigationSplitViewStyle(.balanced)
         .environment(\.fileNavigation, fileNavigation)
         .environment(\.openFile, { file in

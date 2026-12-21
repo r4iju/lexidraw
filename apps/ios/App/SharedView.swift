@@ -16,8 +16,6 @@ struct SharedView: View {
             OpenLink(file: entry) { FileRow(entry: entry) }
               .fileActions(for: entry)
           }
-        } header: {
-          Text("Shared files").foregroundStyle(Color.primary)
         }
         Text("Available here even when you can’t open their folders. Each file’s access determines what you can change.")
           .font(.footnote)
@@ -27,11 +25,11 @@ struct SharedView: View {
           .listRowBackground(Color.clear)
       }
     }
+    .contentMargins(.top, 8, for: .scrollContent)
     .modifier(ListingPosition(ids: shared.value?.map(\.id) ?? []))
     .overlay(for: shared, what: "Shared", retry: load, isEmpty: \.isEmpty) {
-      ContentUnavailableView(
-        "Nothing shared with you", systemImage: "person.2",
-        description: Text("Files others share with you show up here."))
+      ContentMessage(title: "Nothing shared with you", symbol: "person.2",
+        description: "Files others share with you show up here.") { EmptyView() }
     }
     .accountControl()
     .navigationTitle("Shared")

@@ -10,6 +10,20 @@ import Testing
     "versionNonce": 7, "index": "a0",
   ]
 
+  @Test(arguments: [1.0, 2.5])
+  func touchRotationClearsResizeAtEveryZoom(_ zoom: Double) throws {
+    let editor = DrawingEditor(elements: [Self.box], measurer: FontLibrary.shared, environment: .counting)
+    editor.minimumTouchTarget = 44
+    editor.zoom = zoom
+    let handles = editor.transformHandles(of: "box", pointer: .touch)
+    let rotate = try #require(handles["rotation"])
+    let resize = try #require(handles["n"])
+    #expect(rotate.maxY <= resize.minY)
+    for target in [rotate, resize] {
+      #expect((target.maxY - target.minY) * zoom >= 43.99)
+    }
+  }
+
   /// A second finger turns what the first began into a pinch: the edit is
   /// taken back, and there is nothing to undo.
   @Test func aCancelledGestureLeavesNothingBehind() {

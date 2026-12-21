@@ -94,7 +94,7 @@ struct SignInView: View {
       }
       .buttonStyle(.borderedProminent)
       .controlSize(.large)
-      .tint(Color(red: 0.12, green: 0.30, blue: 0.77))
+      .tint(.actionFill)
       .foregroundStyle(.white)
       .disabled(signingIn)
       .padding(.top, 12)

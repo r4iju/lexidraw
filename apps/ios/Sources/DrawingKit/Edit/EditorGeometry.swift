@@ -334,7 +334,8 @@ extension DrawingEditor {
   private func handlesAround(
     _ c: AbsoluteCoords, angle: Double, margin: Double, spacing: Double, pointer: PointerKind
   ) -> [String: Bounds] {
-    let size = handleSize(pointer)
+    let minimum = pointer == .touch ? minimumTouchTarget : 0
+    let size = max(handleSize(pointer), minimum)
     let handle = size / zoom
     let dashedLineMargin = margin / zoom
     let centering = (size - spacing * 2) / (2 * zoom)
@@ -354,14 +355,15 @@ extension DrawingEditor {
     var handles: [String: Bounds] = [
       "nw": place(left, top), "ne": place(right, top), "sw": place(left, bottom),
       "se": place(right, bottom),
-      "rotation": place(c.x1 + width / 2 - handle / 2, top - 16 / zoom),
+      "rotation": place(c.x1 + width / 2 - handle / 2, top - max(16, minimum + 4) / zoom),
     ]
-    let eight = 5 * 8 / zoom
-    if abs(width) > eight {
+    // A side grip needs room for a finger between the two corner grips.
+    let sideThreshold = max(40, 2 * (minimum - margin - spacing)) / zoom
+    if abs(width) > sideThreshold {
       handles["n"] = place(c.x1 + width / 2 - handle / 2, top)
       handles["s"] = place(c.x1 + width / 2 - handle / 2, bottom)
     }
-    if abs(height) > eight {
+    if abs(height) > sideThreshold {
       handles["w"] = place(left, c.y1 + height / 2 - handle / 2)
       handles["e"] = place(right, c.y1 + height / 2 - handle / 2)
     }

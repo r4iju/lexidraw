@@ -222,6 +222,7 @@ struct FileTitle<Status: View>: View {
 }
 
 extension Color {
+  static let actionFill = Color(red: 0.12, green: 0.30, blue: 0.77)
   static let ink = Color(uiColor: UIColor { traits in
     traits.userInterfaceStyle == .dark
       ? UIColor(red: 0.55, green: 0.73, blue: 1, alpha: 1)

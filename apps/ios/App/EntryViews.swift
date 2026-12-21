@@ -52,17 +52,16 @@ struct FileRow: View {
           HStack(spacing: 5) {
             if showsKind {
               Text(file.kind.label)
-              Text("·").accessibilityHidden(true)
+              if !detail.isEmpty { Text("·").accessibilityHidden(true) }
             }
-            Text(detail)
+            if !detail.isEmpty { Text(detail) }
           }
           .fixedSize()
           VStack(alignment: .leading, spacing: 2) {
             if showsKind { Text(file.kind.label) }
-            if let result = file as? SearchResult {
-              Text("In \(result.folder?.title ?? "Library or Shared")")
-                .accessibilityLabel(detail)
-            } else {
+            if let folder = (file as? SearchResult)?.folder {
+              Text("In \(folder.title)").accessibilityLabel(detail)
+            } else if !detail.isEmpty {
               Text(detail)
             }
           }
