@@ -277,34 +277,47 @@ private struct RenameSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
-        Section {
-          FileRow(entry: entry)
-        }
-        Section {
-          TextField("Title", text: $actions.title, prompt: Text("Title").foregroundStyle(Color.supportingText))
-            .accessibilityLabel("Title")
-            .autocorrectionDisabled()
-            .focused($naming)
-            .submitLabel(.done)
-            .onSubmit(submit)
-        } header: {
-          Text("File name").foregroundStyle(Color.primary)
-        }
+      #if compiler(>=6.4)
+      if #available(iOS 27.0, *) {
+        // Keyboard-driven scrolling can otherwise hide both actions until the sheet closes.
+        form.toolbarMinimizationBehavior(.never, for: .navigationBar)
+      } else {
+        form
       }
-      .navigationTitle("Rename")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { actions.step = nil }
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Rename", action: submit).disabled(!valid)
-        }
-      }
-      .onAppear { naming = true }
+      #else
+      form
+      #endif
     }
     .presentationDetents([.medium, .large])
+  }
+
+  private var form: some View {
+    Form {
+      HStack(spacing: 12) {
+        Image(systemName: entry.kind.systemImage)
+          .foregroundStyle(Color.ink)
+          .accessibilityHidden(true)
+        TextField("Title", text: $actions.title, prompt: Text("Name").foregroundStyle(Color.supportingText))
+          .accessibilityLabel("Title")
+          .autocorrectionDisabled()
+          .focused($naming)
+          .submitLabel(.done)
+          .onSubmit(submit)
+          .frame(minHeight: 44)
+      }
+    }
+    .contentMargins(.top, 12, for: .scrollContent)
+    .navigationTitle("Rename")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .cancellationAction) {
+        Button("Cancel") { actions.step = nil }
+      }
+      ToolbarItem(placement: .confirmationAction) {
+        Button("Rename", action: submit).disabled(!valid)
+      }
+    }
+    .onAppear { naming = true }
   }
 
   private func submit() {

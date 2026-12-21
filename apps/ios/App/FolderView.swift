@@ -253,11 +253,23 @@ private struct TagFilter: View {
       Button("Filter by Tags", systemImage: "line.3.horizontal.decrease.circle") {
         explainingTags = true
       }
-      .accessibilityHint("Explains how to add tags.")
-      .alert("No tags yet", isPresented: $explainingTags) {
-        Button("OK", role: .cancel) {}
-      } message: {
-        Text("Tag files on the web to filter by them here.")
+      .accessibilityHint("No tags yet. Explains how to add them.")
+      .popover(isPresented: $explainingTags) {
+        VStack(spacing: 12) {
+          Text("Tag files on the web first.")
+            .font(.headline)
+            .foregroundStyle(Color.primary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+          Button("OK") { explainingTags = false }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .tint(.actionFill)
+            .foregroundStyle(.white)
+        }
+        .padding(20)
+        .frame(idealWidth: 280, maxWidth: 280)
+        .presentationCompactAdaptation(.popover)
       }
     } else {
       Menu {

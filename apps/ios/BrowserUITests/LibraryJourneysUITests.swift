@@ -107,15 +107,16 @@ final class LibraryJourneysUITests: XCTestCase {
   }
 
   func testNoTagsExplainsHowToStartAndReturnsToTheLibrary() {
-    app.terminate()
-    app.launchEnvironment["BROWSER_SCENARIO"] = "basic"
-    app.launch()
+    app.launchArguments = ["-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityLarge.rawValue]
+    launch("basic")
     XCTAssertTrue(app.staticTexts["Readme"].waitForExistence(timeout: 5))
     app.buttons["Filter by Tags"].tap()
-    let alert = app.alerts["No tags yet"]
-    XCTAssertTrue(alert.waitForExistence(timeout: 5))
-    XCTAssertTrue(alert.staticTexts["Tag files on the web to filter by them here."].exists)
-    alert.buttons["OK"].tap()
+    let message = app.staticTexts["Tag files on the web first."]
+    XCTAssertTrue(message.waitForExistence(timeout: 5))
+    XCTAssertGreaterThanOrEqual(message.frame.minX, app.frame.minX + 32)
+    XCTAssertLessThanOrEqual(message.frame.maxX, app.frame.maxX - 32)
+    app.buttons["OK"].tap()
+    XCTAssertTrue(message.waitForNonExistence(timeout: 5))
     XCTAssertTrue(app.staticTexts["Readme"].exists)
     XCTAssertFalse(app.buttons["Clear filters"].exists)
   }
@@ -254,6 +255,40 @@ final class LibraryJourneysUITests: XCTestCase {
     XCTAssertEqual(app.textFields["Title"].value as? String, "Readme")
     app.buttons["Cancel"].tap()
     XCTAssertTrue(app.staticTexts["Readme"].waitForExistence(timeout: 5))
+  }
+
+  func testRenameKeepsTheDraftAndActionsAboveTheKeyboardAcrossRotations() {
+    app.launchArguments = ["-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityLarge.rawValue]
+    launch("journeys")
+    defer { XCUIDevice.shared.orientation = .portrait }
+    app.buttons["Recipes"].tap()
+    app.buttons["Actions for Pasta"].tap()
+    app.buttons["Rename…"].tap()
+    let field = app.textFields["Title"]
+    let bar = app.navigationBars["Rename"]
+    let keyboard = app.keyboards.firstMatch
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, "Pasta")
+    XCUIDevice.shared.orientation = .landscapeLeft
+    field.typeText(" draft")
+
+    func checkRename() {
+      XCTAssertTrue(keyboard.exists)
+      XCTAssertTrue(bar.buttons["Cancel"].isHittable)
+      XCTAssertTrue(bar.buttons["Rename"].isHittable)
+      XCTAssertTrue(field.isHittable)
+      XCTAssertEqual(field.value as? String, "Pasta draft")
+      XCTAssertGreaterThanOrEqual(field.frame.minY, bar.frame.maxY)
+      XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
+    }
+
+    checkRename()
+    XCUIDevice.shared.orientation = .landscapeRight
+    checkRename()
+    XCUIDevice.shared.orientation = .portrait
+    checkRename()
+    bar.buttons["Rename"].tap()
+    XCTAssertTrue(app.staticTexts["Pasta draft"].waitForExistence(timeout: 5))
   }
 
 }
