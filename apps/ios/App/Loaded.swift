@@ -44,6 +44,7 @@ extension View {
     overlay {
       GeometryReader { geometry in
         let clear = geometry.clearOfFold
+        let tabletop = clear.height < geometry.size.height
         ScrollView {
           VStack {
             switch loaded {
@@ -63,9 +64,10 @@ extension View {
               EmptyView()
             }
           }
+          .environment(\.compactMessage, tabletop)
           .padding(.horizontal, 8)
           .frame(width: clear.width)
-          .frame(minHeight: clear.height)
+          .frame(minHeight: max(0, clear.height - (tabletop ? 24 : 0)))
           .frame(maxWidth: .infinity, alignment: .leading)
         }
         .allowsHitTesting(loaded.value.map(isEmpty) ?? true)
@@ -116,16 +118,21 @@ extension GeometryProxy {
   }
 }
 
+extension EnvironmentValues {
+  @Entry var compactMessage = false
+}
+
 /// Intrinsic content height lets recovery copy and actions scroll even when the
 /// native search field and keyboard leave only a small content viewport.
 struct ContentMessage<Actions: View>: View {
+  @Environment(\.compactMessage) private var compact
   let title: String
   let symbol: String
   let description: String
   @ViewBuilder var actions: Actions
 
   var body: some View {
-    VStack(spacing: 16) {
+    VStack(spacing: compact ? 10 : 16) {
       Image(systemName: symbol)
         .font(.largeTitle)
         .foregroundStyle(Color.supportingText)
@@ -140,7 +147,8 @@ struct ContentMessage<Actions: View>: View {
     .multilineTextAlignment(.center)
     .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity)
-    .padding(24)
+    .padding(.horizontal, 24)
+    .padding(.vertical, compact ? 10 : 24)
   }
 }
 
