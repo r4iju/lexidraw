@@ -168,6 +168,8 @@ struct DrawingEditorScreen: View {
   @Environment(\.fileNavigation) private var tabletNavigation
   @Environment(\.phoneDrawingNavigation) private var phoneNavigation
   @Environment(\.browserLayout) private var browserLayout
+  @Environment(\.tabBarPlacement) private var tabBarPlacement
+  @State private var hasSideRail = false
   /// Registers this screen, not the session it may share with the screen a
   /// layout change replaces, for saving before navigation.
   @State private var navigationOwner = NSObject()
@@ -238,8 +240,12 @@ struct DrawingEditorScreen: View {
           let center = (available - width) / 2
           let origin = geometry.safeAreaInsets.trailing >= 32 ? max(32, center) : center
           toolPicker.frame(width: width).offset(x: origin)
+            .onChange(of: max(geometry.safeAreaInsets.leading, geometry.safeAreaInsets.trailing) >= 32, initial: true) {
+              _, sideRail in hasSideRail = sideRail
+            }
         }
         .frame(height: 48)
+        .padding(.bottom, tabBarPlacement == .bottomBar && !hasSideRail ? 10 : 0)
         .background(.bar)
       }
       .alert("Someone else changed this drawing", isPresented: .constant(editing.status == .conflict)) {

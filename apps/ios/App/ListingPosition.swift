@@ -87,6 +87,7 @@ private final class ListingViewport {
   private struct Snapshot {
     let size: CGSize
     let orientation: UIInterfaceOrientation
+    let textSize: UIContentSizeCategory
     let inset: UIEdgeInsets
     let y: CGFloat
     let bottom: CGFloat
@@ -95,6 +96,7 @@ private final class ListingViewport {
     @MainActor init(_ list: UIScrollView) {
       size = list.bounds.size
       orientation = list.window?.windowScene?.effectiveGeometry.interfaceOrientation ?? .unknown
+      textSize = list.traitCollection.preferredContentSizeCategory
       inset = list.adjustedContentInset
       y = list.contentOffset.y
       bottom = list.contentSize.height + inset.bottom - size.height
@@ -105,8 +107,8 @@ private final class ListingViewport {
     var atStart: Bool { y <= -inset.top + 1 }
 
     func resized(from old: Self?) -> Bool {
-      size != old?.size || orientation != old?.orientation || inset.left != old?.inset.left
-        || inset.right != old?.inset.right
+      size != old?.size || orientation != old?.orientation || textSize != old?.textSize
+        || inset.left != old?.inset.left || inset.right != old?.inset.right
     }
   }
 
@@ -140,12 +142,17 @@ private final class ListingViewport {
 
   private func update() {
     guard let browser, let list, list.window != nil, !list.bounds.isEmpty else { return }
+    // A stack can lay out its covered listing at the top while moving a file between panes.
+    guard browser.path.last?.file == nil else {
+      previous = nil
+      return
+    }
     let current = Snapshot(list)
     let old = previous
     let resized = current.resized(from: old)
-    // Wait out UIKit's own offset animation when the replacement viewport
-    // first arrives. A drag always takes priority.
-    if current.bottom <= -current.inset.top + 1 || (resized && list.isScrollAnimating && !list.isDragging) {
+    // The split list can animate its offset after the column has finished resizing.
+    let adjusting = (resized || browser.file != nil) && list.isScrollAnimating && !list.isDragging
+    if current.bottom <= -current.inset.top + 1 || adjusting {
       previous = nil
       return
     }
