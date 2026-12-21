@@ -18,7 +18,6 @@ struct FileRow: View {
   let caption: String
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.dynamicTypeSize) private var typeSize
-  @Environment(\.centeredFile) private var centeredFile
 
   private var showsKind: Bool {
     guard let entry = file as? Entry else { return true }
@@ -78,12 +77,6 @@ struct FileRow: View {
     .padding(.vertical, 4)
     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     .contentShape(.rect)
-    .onGeometryChange(for: Bool.self) { row in
-      guard let list = row.bounds(of: .named(ListingPosition.space)) else { return false }
-      return (0...row.size.height).contains(list.midY)
-    } action: { centered in
-      if centered { centeredFile?.wrappedValue = file.id }
-    }
   }
 }
 
@@ -226,84 +219,6 @@ extension Entry.Kind {
     case .document: "doc.text"
     case .drawing: "scribble.variable"
     case .url: "link"
-    }
-  }
-}
-
-extension EnvironmentValues {
-  @Entry fileprivate var centeredFile: Binding<String?>?
-}
-
-enum ListingAnchor: Equatable {
-  case bottom
-  case row(String)
-
-  static func record(
-    _ anchor: inout Self?, after phase: ScrollPhase, geometry: ScrollGeometry, centered: String?, ids: [String]
-  ) {
-    // A resize can temporarily report the top, or fit every row. Neither is a new scroll position.
-    guard phase == .interacting || phase == .decelerating, !ids.isEmpty else { return }
-    let offset = geometry.contentOffset.y + geometry.contentInsets.top
-    let travel = geometry.contentSize.height + geometry.contentInsets.top
-      + geometry.contentInsets.bottom - geometry.containerSize.height
-    guard travel > 1 else { return }
-    if offset <= 1 {
-      anchor = nil
-    } else if travel - offset <= 2 {
-      anchor = .bottom
-    } else if let centered, ids.contains(centered) {
-      anchor = .row(centered)
-    } else {
-      let index = Int((offset / travel * CGFloat(ids.count - 1)).rounded())
-      anchor = .row(ids[index])
-    }
-  }
-}
-
-struct ListingPosition: ViewModifier {
-  nonisolated fileprivate static let space = "file-list"
-  var folder: String?
-  let ids: [String]
-  @Environment(Browser.self) private var browser
-  @State private var centered: String?
-  @State private var viewport = CGRect.zero
-  @State private var gesture = 0
-  @State private var scrolling = false
-
-  func body(content: Content) -> some View {
-    ScrollViewReader { proxy in
-      content
-        .coordinateSpace(name: Self.space)
-        .environment(\.centeredFile, $centered)
-        .onGeometryChange(for: CGRect.self) { list in
-          // Changing landscape sides can move the status column without resizing the list.
-          let frame = list.frame(in: .global)
-          return CGRect(x: frame.minX + list.safeAreaInsets.leading, y: 0, width: frame.width, height: frame.height)
-        } action: { viewport = $0 }
-        .onScrollPhaseChange { previous, phase, context in
-          scrolling = phase.isScrolling
-          if phase == .tracking || phase == .interacting { gesture += 1 }
-          if phase == .idle {
-            ListingAnchor.record(&browser.scrollAnchors[folder], after: previous,
-              geometry: context.geometry, centered: centered, ids: ids)
-          }
-        }
-        .task(id: ids.isEmpty ? .zero : viewport) {
-          guard !viewport.isEmpty, !scrolling, let last = ids.last,
-            let anchor = browser.scrollAnchors[folder] else { return }
-          let start = gesture
-          func restore() {
-            switch anchor {
-            case .bottom: proxy.scrollTo(last, anchor: .bottom)
-            case .row(let id): proxy.scrollTo(id, anchor: .center)
-            }
-          }
-          restore()
-          // List replaces estimated heights as the rows wrap during the rotation.
-          try? await Task.sleep(for: .milliseconds(400))
-          guard !Task.isCancelled, gesture == start, !scrolling, browser.scrollAnchors[folder] == anchor else { return }
-          restore()
-        }
     }
   }
 }

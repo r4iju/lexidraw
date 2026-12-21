@@ -114,11 +114,6 @@ private struct SearchView: View {
   private var short: Bool { height == .compact }
   private var tight: Bool { short || (enteringQuery && typeSize.isAccessibilitySize) }
 
-  private var resultIDs: [String] {
-    guard case .results(let results) = search.state else { return [] }
-    return results.map(\.id)
-  }
-
   var body: some View {
     let epoch = search.navigationEpoch
     return VStack(spacing: 0) {
@@ -292,6 +287,7 @@ private struct SearchView: View {
             }
             .listRowBackground(search.browser.file?.id == result.id ? Color.ink.opacity(0.12) : nil)
             .contextMenu { ListenButton(file: result) }
+            .listingRow(result.id)
           }
         } header: {
           // The search field clears too, so a short list keeps its rows.
@@ -312,7 +308,7 @@ private struct SearchView: View {
           .listRowBackground(Color.clear)
       }
     }
-    .modifier(ListingPosition(ids: resultIDs))
+    .modifier(ListingPosition())
     .scrollContentBackground(.hidden)
     .overlay {
       if case .idle = search.state {

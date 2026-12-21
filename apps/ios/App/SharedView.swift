@@ -26,7 +26,7 @@ struct SharedView: View {
       }
     }
     .contentMargins(.top, 8, for: .scrollContent)
-    .modifier(ListingPosition(ids: shared.value?.map(\.id) ?? []))
+    .modifier(ListingPosition())
     .overlay(for: shared, what: "Shared", retry: load, isEmpty: \.isEmpty) {
       ContentMessage(title: "Nothing shared with you", symbol: "person.2",
         description: "Files others share with you show up here.") { EmptyView() }

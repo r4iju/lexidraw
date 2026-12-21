@@ -132,7 +132,7 @@ extension View {
   /// What may be done to `entry`, by the caller's access to it, from a swipe
   /// or a long press, and through a visible menu.
   func fileActions(for entry: Entry) -> some View {
-    modifier(FileActionMenu(entry: entry))
+    modifier(FileActionMenu(entry: entry)).listingRow(entry.id)
   }
 
   /// The rename prompt, the move sheet, failures and the note that an action
