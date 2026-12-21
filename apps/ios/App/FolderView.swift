@@ -17,6 +17,8 @@ struct FolderView: View {
     /// Nil for Home.
     let place: Place?
     let ownTags: [String]
+
+    var isEmpty: Bool { listing.folders.isEmpty && listing.files.isEmpty }
   }
 
   var body: some View {
@@ -30,7 +32,7 @@ struct FolderView: View {
     } ?? []))
     .overlay(
       for: shown, what: title, retry: load,
-      isEmpty: { $0.listing.folders.isEmpty && $0.listing.files.isEmpty }
+      isEmpty: \.isEmpty
     ) {
       if browser.tags.isEmpty {
         ContentMessage(
@@ -82,9 +84,10 @@ struct FolderView: View {
           .accessibilityLabel("Folder location: \(title)")
         }
       }
-      ToolbarItem {
-        TagFilter(ownTags: shown.value?.ownTags ?? [])
-          .disabled(shown.value == nil)
+      if let current = shown.value, !current.isEmpty || !current.ownTags.isEmpty || !browser.tags.isEmpty {
+        ToolbarItem {
+          TagFilter(ownTags: current.ownTags)
+        }
       }
       if mayCreate {
         ToolbarItem {

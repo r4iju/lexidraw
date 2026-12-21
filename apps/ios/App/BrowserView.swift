@@ -54,7 +54,7 @@ final class Browser {
   /// What this destination's open files loaded, kept while they stay open so
   /// a layout change shows them again without reloading.
   let sessions = OpenFileSessions()
-  @ObservationIgnored var scrollAnchors: [String?: CGFloat] = [:]
+  @ObservationIgnored var scrollAnchors: [String?: ListingAnchor] = [:]
   /// Kept while moving between folders, as the web keeps its query string.
   var tags: Set<String> = [] {
     didSet { if tags != oldValue { scrollAnchors.removeAll() } }
@@ -500,7 +500,9 @@ private struct Sidebar: View {
       Section {
         FolderRows(list: folders, session: session, openFolder: openFolder)
       } header: {
-        Text("Folders").foregroundStyle(Color.supportingText)
+        if folders.loaded.value?.isEmpty == false {
+          Text("Folders").foregroundStyle(Color.supportingText)
+        }
       }
       Section {
         Button("Trash", systemImage: "trash", action: openTrash)

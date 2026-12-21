@@ -288,6 +288,9 @@ private struct RenameSheet: View {
       form
       #endif
     }
+    // The sheet and its navigation bar leave 24 pt at the exposed edge.
+    .padding(.horizontal, 8)
+    .background(Color(uiColor: .systemGroupedBackground))
     .presentationDetents([.medium, .large])
   }
 

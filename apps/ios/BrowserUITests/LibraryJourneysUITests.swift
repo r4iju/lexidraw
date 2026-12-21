@@ -87,10 +87,12 @@ final class LibraryJourneysUITests: XCTestCase {
   func testEmptyLibraryCreatesAFolderThenDocumentAndDrawingInThatFolder() {
     launch("empty")
     XCTAssertTrue(app.staticTexts["Nothing here yet"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["Filter by Tags"].exists)
     XCTAssertTrue(app.buttons["Create your first file"].waitForExistence(timeout: 5))
     app.buttons["Create your first file"].tap()
     app.buttons["Folder"].tap()
     nameCreatedItem("Travel journal")
+    XCTAssertTrue(app.buttons["Filter by Tags"].waitForExistence(timeout: 5))
     app.buttons["Travel journal"].tap()
     XCTAssertTrue(app.staticTexts["Nothing here yet"].waitForExistence(timeout: 5))
     app.buttons["Create your first file"].tap()
@@ -104,6 +106,28 @@ final class LibraryJourneysUITests: XCTestCase {
     app.buttons["Travel journal"].tap()
     XCTAssertTrue(app.staticTexts["Kyoto notes"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.staticTexts["Garden sketch"].exists)
+  }
+
+  func testShortFolderKeepsItsEndAcrossRotationsUntilTheNextScroll() {
+    app.launchArguments = ["-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityLarge.rawValue]
+    launch("journeys")
+    defer { XCUIDevice.shared.orientation = .portrait }
+    app.buttons["Projects"].tap()
+    let first = app.buttons["Q3"]
+    let last = app.buttons["Actions for Design reference"]
+    XCTAssertTrue(first.waitForExistence(timeout: 5))
+    let listing = app.collectionViews.firstMatch
+    listing.swipeUp()
+    XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    for orientation in [UIDeviceOrientation.landscapeLeft, .landscapeRight] {
+      XCUIDevice.shared.orientation = orientation
+      XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 5))
+      XCTAssertTrue(app.staticTexts["Design reference"].isHittable)
+    }
+    listing.swipeDown()
+    XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    XCUIDevice.shared.orientation = .portrait
+    XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 5))
   }
 
   func testNoTagsExplainsHowToStartAndReturnsToTheLibrary() {
