@@ -87,10 +87,12 @@ final class LibraryJourneysUITests: XCTestCase {
   func testEmptyLibraryCreatesAFolderThenDocumentAndDrawingInThatFolder() {
     launch("empty")
     XCTAssertTrue(app.staticTexts["Nothing here yet"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["Filter by Tags"].exists)
     XCTAssertTrue(app.buttons["Create your first file"].waitForExistence(timeout: 5))
     app.buttons["Create your first file"].tap()
     app.buttons["Folder"].tap()
     nameCreatedItem("Travel journal")
+    XCTAssertTrue(app.buttons["Filter by Tags"].waitForExistence(timeout: 5))
     app.buttons["Travel journal"].tap()
     XCTAssertTrue(app.staticTexts["Nothing here yet"].waitForExistence(timeout: 5))
     app.buttons["Create your first file"].tap()
@@ -106,12 +108,52 @@ final class LibraryJourneysUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Garden sketch"].exists)
   }
 
+  func testShortFolderKeepsItsEndAcrossRotationsUntilTheNextScroll() {
+    app.launchArguments = ["-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityLarge.rawValue]
+    launch("journeys")
+    defer { XCUIDevice.shared.orientation = .portrait }
+    app.buttons["Projects"].tap()
+    let first = app.buttons["Q3"]
+    let last = app.buttons["Actions for Design reference"]
+    XCTAssertTrue(first.waitForExistence(timeout: 5))
+    let listing = app.collectionViews.firstMatch
+    listing.swipeUp()
+    XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    for orientation in [UIDeviceOrientation.landscapeLeft, .landscapeRight] {
+      XCUIDevice.shared.orientation = orientation
+      XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 5))
+      XCTAssertTrue(app.staticTexts["Design reference"].isHittable)
+    }
+    listing.swipeDown()
+    XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    XCUIDevice.shared.orientation = .portrait
+    XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 5))
+  }
+
+  func testNoTagsExplainsHowToStartAndReturnsToTheLibrary() {
+    app.launchArguments = ["-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityLarge.rawValue]
+    launch("basic")
+    XCTAssertTrue(app.staticTexts["Readme"].waitForExistence(timeout: 5))
+    app.buttons["Filter by Tags"].tap()
+    let message = app.staticTexts["Tag files on the web first."]
+    XCTAssertTrue(message.waitForExistence(timeout: 5))
+    XCTAssertGreaterThanOrEqual(message.frame.minX, app.frame.minX + 32)
+    XCTAssertLessThanOrEqual(message.frame.maxX, app.frame.maxX - 32)
+    app.buttons["OK"].tap()
+    XCTAssertTrue(message.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Readme"].exists)
+    XCTAssertFalse(app.buttons["Clear filters"].exists)
+  }
+
   func testTagFiltersRemainVisibleAcrossFoldersAndCanClearAnEmptyResult() {
     app.buttons["Projects"].tap()
     XCTAssertTrue(app.staticTexts["Projects plan"].waitForExistence(timeout: 5))
     app.buttons["Filter by Tags"].tap()
+    XCTAssertTrue(app.buttons["Work"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.staticTexts["Show Files Tagged"].exists)
     app.buttons["Work"].tap()
     XCTAssertTrue(app.staticTexts["Tagged Work"].waitForExistence(timeout: 5))
+    XCTAssertEqual(app.buttons["Filter by Tags"].value as? String, "Work")
     XCTAssertTrue(app.staticTexts["Projects plan"].exists)
     XCTAssertFalse(app.staticTexts["Design reference"].exists)
     app.tabBars.buttons["Shared"].tap()
@@ -126,7 +168,7 @@ final class LibraryJourneysUITests: XCTestCase {
 
   func testSharedFilesOpenWithoutTheirParentAndActionsRespectEachFilesAccess() {
     app.tabBars.buttons["Shared"].tap()
-    XCTAssertTrue(app.staticTexts["Shared files"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.navigationBars["Shared"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.staticTexts["Private team brief"].exists)
     XCTAssertFalse(app.buttons["New"].exists)
     app.buttons["Actions for Private team brief"].tap()
@@ -237,6 +279,40 @@ final class LibraryJourneysUITests: XCTestCase {
     XCTAssertEqual(app.textFields["Title"].value as? String, "Readme")
     app.buttons["Cancel"].tap()
     XCTAssertTrue(app.staticTexts["Readme"].waitForExistence(timeout: 5))
+  }
+
+  func testRenameKeepsTheDraftAndActionsAboveTheKeyboardAcrossRotations() {
+    app.launchArguments = ["-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityLarge.rawValue]
+    launch("journeys")
+    defer { XCUIDevice.shared.orientation = .portrait }
+    app.buttons["Recipes"].tap()
+    app.buttons["Actions for Pasta"].tap()
+    app.buttons["Rename…"].tap()
+    let field = app.textFields["Title"]
+    let bar = app.navigationBars["Rename"]
+    let keyboard = app.keyboards.firstMatch
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, "Pasta")
+    XCUIDevice.shared.orientation = .landscapeLeft
+    field.typeText(" draft")
+
+    func checkRename() {
+      XCTAssertTrue(keyboard.exists)
+      XCTAssertTrue(bar.buttons["Cancel"].isHittable)
+      XCTAssertTrue(bar.buttons["Rename"].isHittable)
+      XCTAssertTrue(field.isHittable)
+      XCTAssertEqual(field.value as? String, "Pasta draft")
+      XCTAssertGreaterThanOrEqual(field.frame.minY, bar.frame.maxY)
+      XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
+    }
+
+    checkRename()
+    XCUIDevice.shared.orientation = .landscapeRight
+    checkRename()
+    XCUIDevice.shared.orientation = .portrait
+    checkRename()
+    bar.buttons["Rename"].tap()
+    XCTAssertTrue(app.staticTexts["Pasta draft"].waitForExistence(timeout: 5))
   }
 
 }

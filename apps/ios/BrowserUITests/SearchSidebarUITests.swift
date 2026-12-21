@@ -16,7 +16,7 @@ final class SearchSidebarUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Projects plan"].waitForExistence(timeout: 5))
     XCTAssertTrue(sidebar.staticTexts["Search"].waitForExistence(timeout: 5))
     sidebar.staticTexts["Search"].tap()
-    let field = app.searchFields.firstMatch
+    let field = app.fileSearchField
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.tap()
     field.typeText("notes")
@@ -47,18 +47,18 @@ final class SearchSidebarUITests: XCTestCase {
     let sidebar = app.collectionViews["Sidebar"]
     XCTAssertTrue(sidebar.staticTexts["Search"].waitForExistence(timeout: 5))
     sidebar.staticTexts["Search"].tap()
-    let field = app.searchFields.firstMatch
+    let field = app.fileSearchField
     field.tap()
     field.typeText("Readme\n")
-    XCTAssertTrue(app.buttons["Reveal Readme in Library or Shared"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Reveal Readme"].waitForExistence(timeout: 5))
     app.staticTexts["Readme"].firstMatch.tap()
     XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
     app.buttons["Edit"].tap()
     app.textViews.firstMatch.typeText("Preserve my pending edit")
     app.buttons["editor hide keyboard"].tap()
     XCTAssertTrue(app.staticTexts["Saving…"].waitForExistence(timeout: 5))
-    app.buttons["Reveal Readme in Library or Shared"].tap()
-    XCTAssertEqual(app.buttons["Reveal Readme in Library or Shared"].value as? String, "Finding location")
+    app.buttons["Reveal Readme"].tap()
+    XCTAssertEqual(app.buttons["Reveal Readme"].value as? String, "Finding location")
     field.tap()
     field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "notes\n")
     XCTAssertTrue(app.buttons["Reveal Q3 notes in Q3"].waitForExistence(timeout: 5))

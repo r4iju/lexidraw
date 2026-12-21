@@ -53,7 +53,7 @@ final class IPadJourneysUITests: XCTestCase {
     app.buttons["Done"].tap()
     app.buttons["Stop Listening"].tap()
     XCTAssertFalse(app.buttons["Stop Listening"].exists)
-    XCTAssertTrue(app.searchFields.firstMatch.exists)
+    XCTAssertTrue(app.fileSearchField.exists)
   }
 
   func testDrawingToolsRemainUsableDuringReadAloud() throws {

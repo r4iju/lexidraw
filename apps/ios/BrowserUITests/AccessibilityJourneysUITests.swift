@@ -92,7 +92,7 @@ final class AccessibilityJourneysUITests: XCTestCase {
     app.launchEnvironment["BROWSER_SCENARIO"] = "search-retry"
     app.launch()
     app.tabBars.buttons["Search"].tap()
-    let field = app.searchFields.firstMatch
+    let field = app.fileSearchField
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.tap()
     field.typeText("notes")
@@ -129,7 +129,7 @@ final class AccessibilityJourneysUITests: XCTestCase {
     result.tap()
     XCTAssertTrue(app.buttons["Actions for Q3 notes"].waitForExistence(timeout: 5))
     app.tabBars.buttons["Search"].tap()
-    XCTAssertEqual(app.searchFields.firstMatch.value as? String, "notes")
+    XCTAssertEqual(app.fileSearchField.value as? String, "notes")
     app.buttons["Clear text"].tap()
     XCTAssertTrue(app.staticTexts["Find a file"].waitForExistence(timeout: 5))
   }

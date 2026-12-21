@@ -168,6 +168,8 @@ struct DrawingEditorScreen: View {
   @Environment(\.fileNavigation) private var tabletNavigation
   @Environment(\.phoneDrawingNavigation) private var phoneNavigation
   @Environment(\.browserLayout) private var browserLayout
+  @Environment(\.tabBarPlacement) private var tabBarPlacement
+  @State private var hasSideRail = false
   /// Registers this screen, not the session it may share with the screen a
   /// layout change replaces, for saving before navigation.
   @State private var navigationOwner = NSObject()
@@ -188,10 +190,12 @@ struct DrawingEditorScreen: View {
 
   var body: some View {
     EditorCanvas(editing: editing, background: drawing.background, theme: theme)
-      .ignoresSafeArea(edges: [.horizontal, .bottom])
-      .navigationSubtitle(status)
+      .background(Color(cgColor: theme.color(drawing.background)).ignoresSafeArea())
       .navigationBarBackButtonHidden(layout == .tabs)
       .toolbar {
+        ToolbarItem(placement: .principal) {
+          FileTitle(title: drawing.title) { Text(status) }
+        }
         if layout == .tabs {
           ToolbarItem(placement: .topBarLeading) {
             Button("Back", systemImage: "chevron.left") {
@@ -225,14 +229,24 @@ struct DrawingEditorScreen: View {
                 .presentationCompactAdaptation(.popover)
             }
         }
-        if layout == .split {
-          ToolbarItemGroup(placement: .bottomBar) { toolPicker }
-        }
       }
-      .safeAreaInset(edge: .bottom) {
-        if layout == .tabs {
-          toolPicker.padding(8).frame(maxWidth: .infinity).background(.bar)
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        GeometryReader { geometry in
+          let available = geometry.size.width
+          let minimum = CGFloat(DrawingTool.allCases.count) * 44
+          let width = min(400, available, max(minimum, available - 64))
+          // The side rail already clears its edge. On narrow screens use
+          // the gap beside it to keep the first tool clear of the other edge.
+          let center = (available - width) / 2
+          let origin = geometry.safeAreaInsets.trailing >= 32 ? max(32, center) : center
+          toolPicker.frame(width: width).offset(x: origin)
+            .onChange(of: max(geometry.safeAreaInsets.leading, geometry.safeAreaInsets.trailing) >= 32, initial: true) {
+              _, sideRail in hasSideRail = sideRail
+            }
         }
+        .frame(height: 48)
+        .padding(.bottom, tabBarPlacement == .bottomBar && !hasSideRail ? 10 : 0)
+        .background(.bar)
       }
       .alert("Someone else changed this drawing", isPresented: .constant(editing.status == .conflict)) {
         Button("Keep My Changes") { editing.keepMine() }
@@ -294,7 +308,9 @@ struct DrawingEditorScreen: View {
     }
     .pickerStyle(.segmented)
     .labelStyle(.iconOnly)
-    .fixedSize()
+    .controlSize(.large)
+    .frame(maxWidth: 400, minHeight: 48)
+    .contentShape(.rect)
   }
 
   private func buttons(_ buttons: [EditorButton]) -> some View {

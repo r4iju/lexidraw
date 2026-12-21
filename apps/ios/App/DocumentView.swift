@@ -26,6 +26,7 @@ struct DocumentScreen: View {
 
 @MainActor @Observable final class DocumentEditing {
   enum Mode { case editing, readOnly, notYetEditable }
+  var isEditing = false
   private(set) var title: String
   private(set) var id: String
   let model: any EditorModel
@@ -134,13 +135,11 @@ private struct DocumentContent: View {
   @Bindable var editing: DocumentEditing
   @State private var editorReference = DocumentEditorReference()
   @State private var suggestions = DocumentSuggestions()
-  @State private var isEditing = false
   @State private var noticeHeight: CGFloat = 44
   let reload: () async -> Void
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.dismiss) private var dismiss
   @State private var leaving = false
-  @State private var showingTitle = false
   @State private var showingSuggestions = false
   @State private var imageComposer = false
   @State private var agentComposer = false
@@ -159,9 +158,10 @@ private struct DocumentContent: View {
   }
   var body: some View {
     GeometryReader { geometry in
-      DocumentEditor(editing: editing, reference: editorReference, isEditing: isEditing)
+      DocumentEditor(editing: editing, reference: editorReference, isEditing: editing.isEditing)
+        .padding(.horizontal, max(0, 32 - EditorView.defaultContentMargin))
         .safeAreaInset(edge: .top, spacing: 0) {
-          if isEditing, !needsNotice, let usage = suggestions.usage {
+          if editing.isEditing, !needsNotice, let usage = suggestions.usage {
             Button {
               showingSuggestions = true
             } label: {
@@ -179,20 +179,20 @@ private struct DocumentContent: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noticeHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(noticeHeight, max(44, geometry.size.height * (isEditing ? 0.25 : 0.4))))
+            .frame(height: min(noticeHeight, max(44, geometry.size.height * (editing.isEditing ? 0.25 : 0.4))))
           }
         }
     }
-      .toolbar(isEditing ? .hidden : .visible, for: .tabBar)
-      .navigationBarBackButtonHidden(isEditing || editing.status != .saved || editing.conflict)
+      .toolbar(editing.isEditing ? .hidden : .visible, for: .tabBar)
+      .navigationBarBackButtonHidden(editing.isEditing || editing.status != .saved || editing.conflict)
       .toolbar {
-        if fileNavigation == nil && (isEditing || editing.status != .saved || editing.conflict) {
+        if fileNavigation == nil && (editing.isEditing || editing.status != .saved || editing.conflict) {
           ToolbarItem(placement: .topBarLeading) {
             Button("Back", systemImage: "chevron.left") {
               guard !leaving else { return }
               leaving = true
               editorReference.view?.setEditingEnabled(false)
-              isEditing = false
+              editing.isEditing = false
               Task {
                 await editing.saveNow()
                 leaving = false
@@ -204,11 +204,10 @@ private struct DocumentContent: View {
           }
         }
         ToolbarItem(placement: .principal) {
-          VStack(spacing: 1) {
-            Text(editing.title).font(.headline).accessibilityAddTraits(.isHeader)
+          FileTitle(title: editing.title) {
             HStack(spacing: 4) {
               if editing.mode == .editing {
-                Text(isEditing ? "Editing" : "Reading")
+                Text(editing.isEditing ? "Editing" : "Reading")
                 Text("·").accessibilityHidden(true)
                 switch editing.status {
                 case .saved: Text("Saved")
@@ -221,21 +220,6 @@ private struct DocumentContent: View {
                 Text("Read only")
               }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-          }
-          .lineLimit(1)
-          .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-          .contentShape(.rect)
-          .onTapGesture { showingTitle = true }
-          .accessibilityShowsLargeContentViewer { Text(editing.title) }
-          .popover(isPresented: $showingTitle) {
-            ViewThatFits(in: .vertical) {
-              fullTitle
-              ScrollView { fullTitle }
-            }
-            .frame(idealWidth: 300, maxHeight: 260)
-            .presentationCompactAdaptation(.popover)
           }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -243,13 +227,13 @@ private struct DocumentContent: View {
             Button("Comments", systemImage: "bubble.left.and.bubble.right") {
               editorReference.view?.presentComments()
             }
-            Section("AI Power") {
-              Button("Chat", systemImage: "bubble.left") { chatComposer = true }
+            Section {
+              Button("Chat with AI", systemImage: "bubble.left") { chatComposer = true }
               if editing.mode == .editing {
                 Button("Generate image", systemImage: "photo.badge.plus") { imageComposer = true }
                 Button("Document action", systemImage: "wand.and.stars") {
                   editorReference.view?.setEditingEnabled(false)
-                  isEditing = false
+                  editing.isEditing = false
                   Task {
                     await editing.saveNow()
                     if editing.status == .saved && !editing.conflict { agentComposer = true }
@@ -261,14 +245,15 @@ private struct DocumentContent: View {
               }
             }
           }
+          .accessibilityHint("Opens comments and AI Power tools for this document.")
         }
         if editing.mode == .editing {
           ToolbarItem(placement: .topBarTrailing) {
-            Button(isEditing ? "Done" : "Edit") {
-              let enabled = !isEditing
+            Button(editing.isEditing ? "Done" : "Edit") {
+              let enabled = !editing.isEditing
               editorReference.view?.setEditingEnabled(enabled)
-              isEditing = enabled
-              if enabled { editorReference.view?.becomeFirstResponder() }
+              editing.isEditing = enabled
+              if enabled { _ = editorReference.view?.becomeFirstResponder() }
               else { Task { await editing.saveNow() } }
             }
             .fontWeight(.semibold)
@@ -288,14 +273,14 @@ private struct DocumentContent: View {
       }
       .sheet(isPresented: $imageComposer) {
         DocumentImageComposer(session: editing.session, document: editing.id) { url, prompt in
-          isEditing = true
+          editing.isEditing = true
           return try await editing.saveImage(url, prompt: prompt, in: editorReference.view)
         }
       }
       .onAppear {
         fileNavigation?.register(editorReference) {
           editorReference.view?.setEditingEnabled(false)
-          isEditing = false
+          editing.isEditing = false
           await editing.saveNow()
           return editing.status == .saved && !editing.conflict
         }
@@ -305,22 +290,12 @@ private struct DocumentContent: View {
       .onDisappear {
         suggestions.stop()
         fileNavigation?.unregister(editorReference)
-        editorReference.view?.setEditingEnabled(false)
-        isEditing = false
         Task { await editing.saveNow() }
       }
       .onChange(of: scenePhase) { _, phase in
         if phase != .active { suggestions.stop(); Task { await editing.saveNow() } }
         else { Task { await suggestions.load(session: editing.session, editor: editorReference.view, title: editing.title, language: editing.settings.language ?? Locale.autoupdatingCurrent.identifier) } }
       }
-  }
-
-  private var fullTitle: some View {
-    Text(editing.title)
-      .font(.title3.weight(.semibold))
-      .fixedSize(horizontal: false, vertical: true)
-      .textSelection(.enabled)
-      .padding()
   }
 
   private var needsNotice: Bool {
@@ -337,7 +312,7 @@ private struct DocumentContent: View {
           "Read only: this document has parts the app can’t edit yet",
           systemImage: "eye")
         Text("Unsupported: \(ListFormatter.localizedString(byJoining: editing.model.uneditableParts)). The original content is preserved.")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(Color.supportingText)
       case .editing:
         if editing.conflict {
           Label("Newer edits available", systemImage: "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90")
@@ -356,6 +331,7 @@ private struct DocumentContent: View {
             }
           }
           .buttonStyle(.bordered)
+          .controlSize(.large)
           .disabled(editing.copying)
           if editing.copying { ProgressView("Saving a copy…") }
           if let problem = editing.copyProblem { Text(problem) }
@@ -363,12 +339,13 @@ private struct DocumentContent: View {
           Text("Couldn’t save “\(editing.title)”. Try again. \(message)")
           Button("Try Again") { Task { await editing.saveNow() } }
             .buttonStyle(.bordered)
+            .controlSize(.large)
         }
       }
     }
     .font(.footnote)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal)
+    .padding(.horizontal, 32)
     .padding(.vertical, 12)
     .background(Color(uiColor: .systemBackground))
     .overlay(alignment: .bottom) { Divider() }
@@ -440,11 +417,13 @@ private struct DocumentEditor: UIViewRepresentable {
   init(editor: EditorView) {
     self.editor = editor
     super.init(frame: .zero)
-    addSubview(editor)
+    if editor.superview == nil { addSubview(editor) }
   }
   required init?(coder: NSCoder) { fatalError("NativeEditorHost is made in code") }
   override func layoutSubviews() {
     super.layoutSubviews()
+    // The outgoing host can finish a layout pass after the new one takes the editor.
+    guard editor.superview === self else { return }
     // Text keeps a readable line length on a wide screen, as UIKit's readable
     // guide sets it for the reader's text size, and stays scrollable edge to edge.
     let margins = directionalLayoutMargins.leading + directionalLayoutMargins.trailing
@@ -453,6 +432,21 @@ private struct DocumentEditor: UIViewRepresentable {
     if editor.contentMargin != margin { editor.contentMargin = margin }
     editor.frame = bounds
   }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    // Navigation may construct offscreen copies. Only a visible host can
+    // take the live editor (and its selection) from the previous layout.
+    guard window != nil, editor.superview !== self else { return }
+    addSubview(editor)
+    setNeedsLayout()
+    guard editor.isEditable, !editor.keyboardDismissed else { return }
+    Task { @MainActor [weak self] in
+      guard let self, editor.superview === self, window != nil, editor.isEditable else { return }
+      _ = editor.becomeFirstResponder()
+    }
+  }
+
   override var accessibilityElements: [Any]? {
     get { editor.isAccessibilityElement ? [editor] + editor.visibleEmbeddedAccessibilityViews : [editor] }
     set {}

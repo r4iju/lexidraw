@@ -44,6 +44,7 @@ extension View {
     overlay {
       GeometryReader { geometry in
         let clear = geometry.clearOfFold
+        let tabletop = clear.height < geometry.size.height
         ScrollView {
           VStack {
             switch loaded {
@@ -53,6 +54,8 @@ extension View {
             case .failed(let message):
               ContentMessage(title: "Couldn’t load \(what)", symbol: "wifi.exclamationmark", description: message) {
                 Button("Try Again") { Task { await retry() } }
+                  .buttonStyle(.bordered)
+                  .controlSize(.large)
               }
             case .unreadable:
               ContentMessage(title: "Can’t open \(what)", symbol: "exclamationmark.triangle",
@@ -63,8 +66,10 @@ extension View {
               EmptyView()
             }
           }
-          .frame(width: clear.width, height: nil)
-          .frame(minHeight: clear.height)
+          .environment(\.compactMessage, tabletop)
+          .padding(.horizontal, 8)
+          .frame(width: clear.width)
+          .frame(minHeight: max(0, clear.height - (tabletop ? 24 : 0)))
           .frame(maxWidth: .infinity, alignment: .leading)
         }
         .allowsHitTesting(loaded.value.map(isEmpty) ?? true)
@@ -106,7 +111,7 @@ extension GeometryProxy {
       for region in reservedRegions(kind: .division) where region.isActive {
         let fold = region.frame
         if fold.intersects(bounds), fold.height > fold.width, fold.minX > size.width / 4 {
-          return fold.minX
+          return fold.midX
         }
       }
     }
@@ -115,31 +120,37 @@ extension GeometryProxy {
   }
 }
 
+extension EnvironmentValues {
+  @Entry var compactMessage = false
+}
+
 /// Intrinsic content height lets recovery copy and actions scroll even when the
 /// native search field and keyboard leave only a small content viewport.
 struct ContentMessage<Actions: View>: View {
+  @Environment(\.compactMessage) private var compact
   let title: String
   let symbol: String
   let description: String
   @ViewBuilder var actions: Actions
 
   var body: some View {
-    VStack(spacing: 16) {
+    VStack(spacing: compact ? 10 : 16) {
       Image(systemName: symbol)
         .font(.largeTitle)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.supportingText)
         .accessibilityHidden(true)
       Text(title)
         .font(.title2.bold())
         .accessibilityAddTraits(.isHeader)
       Text(description)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.supportingText)
       actions
     }
     .multilineTextAlignment(.center)
     .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity)
-    .padding(24)
+    .padding(.horizontal, 24)
+    .padding(.vertical, compact ? 10 : 24)
   }
 }
 
@@ -183,4 +194,50 @@ struct FileScreen<Value, Content: View>: View {
     loaded = result
     if let kept, let value = result.value { sessions?.keep(value, as: kept) }
   }
+}
+
+/// The compact navigation title opens to show the complete file name.
+struct FileTitle<Status: View>: View {
+  let title: String
+  @ViewBuilder let status: Status
+  @State private var showingTitle = false
+
+  var body: some View {
+    VStack(spacing: 1) {
+      Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+      status.font(.caption).foregroundStyle(Color.supportingText)
+    }
+    .lineLimit(1)
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .frame(minHeight: 44)
+    .contentShape(.rect)
+    .onTapGesture { showingTitle = true }
+    .accessibilityShowsLargeContentViewer { Text(title) }
+    .popover(isPresented: $showingTitle) {
+      ViewThatFits(in: .vertical) {
+        fullTitle
+        ScrollView { fullTitle }
+      }
+      .frame(idealWidth: 300, maxHeight: 260)
+      .presentationCompactAdaptation(.popover)
+    }
+  }
+
+  private var fullTitle: some View {
+    Text(title)
+      .font(.title3.weight(.semibold))
+      .fixedSize(horizontal: false, vertical: true)
+      .textSelection(.enabled)
+      .padding()
+  }
+}
+
+extension Color {
+  static let actionFill = Color(red: 0.12, green: 0.30, blue: 0.77)
+  static let ink = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+      ? UIColor(red: 0.55, green: 0.73, blue: 1, alpha: 1)
+      : UIColor(red: 0.12, green: 0.30, blue: 0.77, alpha: 1)
+  })
+  static let supportingText = Color.primary.opacity(0.74)
 }

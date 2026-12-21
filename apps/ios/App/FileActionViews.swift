@@ -132,7 +132,7 @@ extension View {
   /// What may be done to `entry`, by the caller's access to it, from a swipe
   /// or a long press, and through a visible menu.
   func fileActions(for entry: Entry) -> some View {
-    modifier(FileActionMenu(entry: entry))
+    modifier(FileActionMenu(entry: entry)).listingRow(entry.id)
   }
 
   /// The rename prompt, the move sheet, failures and the note that an action
@@ -144,12 +144,15 @@ extension View {
 
 private struct FileActionMenu: ViewModifier {
   let entry: Entry
+  @Environment(Browser.self) private var browser
   @Environment(FileActions.self) private var actions
   @Environment(\.dynamicTypeSize) private var typeSize
 
   func body(content: Content) -> some View {
+    let selected = browser.file?.id == entry.id
     HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 8) {
       content
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, alignment: .leading)
       Menu {
@@ -164,6 +167,7 @@ private struct FileActionMenu: ViewModifier {
       .accessibilityLabel("Actions for \(entry.title)")
       .accessibilityHint("Share or organize this \(entry.kind.label.lowercased())")
     }
+      .listRowBackground(selected ? Color.ink.opacity(0.12) : nil)
       .contextMenu { FileMenuContents(entry: entry) }
       .swipeActions(edge: .leading) {
         if entry.access.may(.rename) {
@@ -273,32 +277,50 @@ private struct RenameSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
-        Section {
-          FileRow(entry: entry)
-        }
-        Section("File name") {
-          TextField("Title", text: $actions.title)
-            .accessibilityLabel("Title")
-            .autocorrectionDisabled()
-            .focused($naming)
-            .submitLabel(.done)
-            .onSubmit(submit)
-        }
+      #if compiler(>=6.4)
+      if #available(iOS 27.0, *) {
+        // Keyboard-driven scrolling can otherwise hide both actions until the sheet closes.
+        form.toolbarMinimizationBehavior(.never, for: .navigationBar)
+      } else {
+        form
       }
-      .navigationTitle("Rename")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { actions.step = nil }
-        }
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Rename", action: submit).disabled(!valid)
-        }
-      }
-      .onAppear { naming = true }
+      #else
+      form
+      #endif
     }
+    // The sheet and its navigation bar leave 24 pt at the exposed edge.
+    .padding(.horizontal, 8)
+    .background(Color(uiColor: .systemGroupedBackground))
     .presentationDetents([.medium, .large])
+  }
+
+  private var form: some View {
+    Form {
+      HStack(spacing: 12) {
+        Image(systemName: entry.kind.systemImage)
+          .foregroundStyle(Color.ink)
+          .accessibilityHidden(true)
+        TextField("Title", text: $actions.title, prompt: Text("Name").foregroundStyle(Color.supportingText))
+          .accessibilityLabel("Title")
+          .autocorrectionDisabled()
+          .focused($naming)
+          .submitLabel(.done)
+          .onSubmit(submit)
+          .frame(minHeight: 44)
+      }
+    }
+    .contentMargins(.top, 12, for: .scrollContent)
+    .navigationTitle("Rename")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .cancellationAction) {
+        Button("Cancel") { actions.step = nil }
+      }
+      ToolbarItem(placement: .confirmationAction) {
+        Button("Rename", action: submit).disabled(!valid)
+      }
+    }
+    .onAppear { naming = true }
   }
 
   private func submit() {
@@ -333,15 +355,17 @@ private struct Destinations: View {
 
   var body: some View {
     List {
-      Section("Moving") {
+      Section {
         FileRow(entry: entry)
+      } header: {
+        Text("Moving").foregroundStyle(Color.primary)
       }
       Section {
         ForEach(folders.value ?? []) { candidate in
           // A folder cannot go inside itself, so its own contents are no destination.
           if candidate.id == entry.id {
             Label(candidate.title, systemImage: "folder")
-              .foregroundStyle(.secondary)
+              .foregroundStyle(Color.supportingText)
           } else {
             NavigationLink(value: candidate) {
               Label(candidate.title, systemImage: "folder")
@@ -349,10 +373,10 @@ private struct Destinations: View {
           }
         }
       } header: {
-        Text("Choose a destination")
+        Text("Choose a destination").foregroundStyle(Color.primary)
       } footer: {
         if let note {
-          Text(note)
+          Text(note).foregroundStyle(Color.supportingText)
         }
       }
     }

@@ -19,6 +19,26 @@ struct FileRow: View {
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.dynamicTypeSize) private var typeSize
 
+  private var showsKind: Bool {
+    guard let entry = file as? Entry else { return true }
+    return entry.kind != .folder || entry.access != .owner
+  }
+
+  private var detail: String { typeSize.isAccessibilitySize ? summary : caption }
+
+  private var summary: String {
+    guard let entry = file as? Entry else { return caption }
+    switch entry.access {
+    case .read: return "Read only"
+    case .edit: return "Can edit"
+    case .owner:
+      if entry.kind == .folder, entry.folderCount > 0 {
+        return entry.folderCount == 1 ? "1 folder" : "\(entry.folderCount) folders"
+      }
+      return entry.updatedAt.formatted(.relative(presentation: .named))
+    }
+  }
+
   var body: some View {
     HStack(spacing: 12) {
       if !typeSize.isAccessibilitySize {
@@ -28,27 +48,34 @@ struct FileRow: View {
         Text(file.title)
           .font(.body.weight(.semibold))
           .foregroundStyle(.primary)
-          .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+          .lineLimit(nil)
           .fixedSize(horizontal: false, vertical: true)
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 5) {
-            Text(file.kind.label)
-            Text("·").accessibilityHidden(true)
-            Text(caption)
+            if showsKind {
+              Text(file.kind.label)
+              if !detail.isEmpty { Text("·").accessibilityHidden(true) }
+            }
+            if !detail.isEmpty { Text(detail) }
           }
           .fixedSize()
           VStack(alignment: .leading, spacing: 2) {
-            Text(file.kind.label)
-            Text(caption).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            if showsKind { Text(file.kind.label) }
+            if let folder = (file as? SearchResult)?.folder {
+              Text("In \(folder.title)").accessibilityLabel(detail)
+            } else if !detail.isEmpty {
+              Text(summary).accessibilityLabel(detail)
+            }
           }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .font(.footnote)
-        .foregroundStyle(.primary.opacity(0.68))
+        .foregroundStyle(Color.supportingText)
       }
     }
     .multilineTextAlignment(.leading)
     .padding(.vertical, 4)
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     .contentShape(.rect)
   }
 }

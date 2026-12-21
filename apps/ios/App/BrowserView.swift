@@ -54,8 +54,11 @@ final class Browser {
   /// What this destination's open files loaded, kept while they stay open so
   /// a layout change shows them again without reloading.
   let sessions = OpenFileSessions()
+  @ObservationIgnored var scrollAnchors: [String?: ListingAnchor] = [:]
   /// Kept while moving between folders, as the web keeps its query string.
-  var tags: Set<String> = []
+  var tags: Set<String> = [] {
+    didSet { if tags != oldValue { scrollAnchors.removeAll() } }
+  }
   /// Bumped to have every screen load again, as when the app comes back.
   var reloads: Int { updates.revision }
 
@@ -90,6 +93,7 @@ final class Browser {
   }
 
   func go(to root: Root) {
+    scrollAnchors.removeAll()
     self.root = root
     path = []
   }
@@ -129,11 +133,21 @@ struct BrowserView: View {
   @State private var away = false
   /// The layout shown, which follows the width once its open files have
   /// moved over, as when an iPhone Duo folds or an iPad window narrows.
-  @State private var layout: BrowserLayout?
-  /// The hinge of an iPhone Duo standing half open like a book, where the
-  /// two visible columns meet so neither pane runs across the fold.
-  @State private var bookFold: CGFloat?
+  @State private var arrangement: Arrangement?
+
+  private enum Arrangement: Equatable {
+    case tabs
+    case pair(hinge: CGFloat?)
+    case triple
+
+    var layout: BrowserLayout { self == .tabs ? .tabs : .split }
+    var hinge: CGFloat? {
+      if case .pair(let hinge) = self { hinge } else { nil }
+    }
+  }
+
   @Environment(\.horizontalSizeClass) private var width
+  @ScaledMetric(relativeTo: .body) private var textWidth: CGFloat = 164
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -148,7 +162,40 @@ struct BrowserView: View {
     _listener = State(initialValue: Listener(session: session))
   }
 
-  private var shownLayout: BrowserLayout { layout ?? BrowserLayout(width) }
+  // Allow a title or search prompt, row margins, thumbnail and actions.
+  private var listingWidth: CGFloat {
+    textWidth + (typeSize.isAccessibilitySize ? 116 : 170)
+  }
+
+  private var shownLayout: BrowserLayout { arrangement?.layout ?? BrowserLayout(width) }
+
+  private var fileListing: some View {
+    let hinge = arrangement?.hinge
+    return listing
+      .navigationSplitViewColumnWidth(min: hinge ?? listingWidth, ideal: hinge ?? max(380, listingWidth),
+        max: hinge ?? max(460, listingWidth))
+  }
+
+  private var detail: some View {
+    NavigationStack {
+      if let file = activeBrowser.file {
+        FileDestination(file: file)
+          .id(file.id)
+          .environment(\.openFileSessions, activeBrowser.sessions)
+          .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+              Button("Close file", systemImage: "xmark") {
+                fileNavigation.perform {
+                  invalidateListingNavigation()
+                  activeBrowser.file = nil
+                  browsingColumn = .detail
+                }
+              }
+            }
+          }
+      }
+    }
+  }
 
   var body: some View {
     Group {
@@ -158,56 +205,33 @@ struct BrowserView: View {
         Group {
           if activeBrowser.file == nil {
             NavigationSplitView(columnVisibility: $browsingColumns, preferredCompactColumn: $browsingColumn) {
-              sidebar
+              if arrangement?.hinge != nil { sidebar.toolbar(removing: .sidebarToggle) }
+              else { sidebar }
             } detail: {
               listing
             }
-          } else {
+          } else if arrangement == .triple {
             NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $column) {
               sidebar
             } content: {
-              listing
-                .navigationSplitViewColumnWidth(min: bookFold ?? 320, ideal: bookFold ?? 380,
-                  max: bookFold ?? 460)
+              fileListing
             } detail: {
-              NavigationStack {
-                if let file = activeBrowser.file {
-                  FileDestination(file: file)
-                    .id(file.id)
-                    .environment(\.openFileSessions, activeBrowser.sessions)
-                    .toolbar {
-                      ToolbarItem(placement: .topBarLeading) {
-                        Button("Close file", systemImage: "xmark") {
-                          fileNavigation.perform {
-                            invalidateListingNavigation()
-                            activeBrowser.file = nil
-                            browsingColumn = .detail
-                          }
-                        }
-                      }
-                    }
-                }
+              detail
+            }
+          } else {
+            NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $column) {
+              Group {
+                if arrangement?.hinge != nil { fileListing.toolbar(removing: .sidebarToggle) }
+                else { fileListing }
               }
-            }
-            .onGeometryChange(for: Bool.self) { $0.size.width >= 1100 && $0.bookFold == nil } action: { wide in
-              columns = wide ? .all : .doubleColumn
-            }
-            .task {
-              // A file opened beside a shown sidebar keeps it until the
-              // visibility changes, so step through it to hide it on a hinge.
-              guard bookFold != nil else { return }
-              columns = .all
-              await Task.yield()
-              columns = .doubleColumn
+              .listStyle(.plain)
+              .contentMargins(.horizontal, 32, for: .scrollContent)
+            } detail: {
+              detail
             }
           }
         }
         .navigationSplitViewStyle(.balanced)
-        .onGeometryChange(for: CGFloat?.self) { $0.bookFold } action: { fold in
-          bookFold = fold
-          // Two columns meet on the hinge; a third would cross it.
-          if fold != nil, activeBrowser.file != nil { columns = .doubleColumn }
-        }
         .environment(\.fileNavigation, fileNavigation)
         .environment(\.openFile, { file in
           fileNavigation.perform {
@@ -218,11 +242,24 @@ struct BrowserView: View {
         })
       }
     }
+    .tint(.ink)
     .environment(\.browserLayout, shownLayout)
-    .onChange(of: BrowserLayout(width), initial: true) { _, fits in
-      guard layout != fits else { return }
-      if layout != nil { move(to: fits) }
-      layout = fits
+    .onGeometryChange(for: Arrangement.self) { [width, textWidth, listingWidth, typeSize] geometry in
+      guard width == .regular else { return .tabs }
+      if let hinge = geometry.bookFold { return .pair(hinge: hinge) }
+      // The drawing has eight tools, each with a 44 pt target.
+      let detailWidth = max(8 * 44 + 24, textWidth + 100)
+      let available = geometry.size.width - listingWidth - detailWidth
+      if available < 0 { return .tabs }
+      return available >= (typeSize.isAccessibilitySize ? 340 : 250) ? .triple : .pair(hinge: nil)
+    } action: { next in
+      guard arrangement != next else { return }
+      if let arrangement, arrangement.layout != next.layout { move(to: next.layout) }
+      if next.hinge != nil {
+        browsingColumns = .all
+        columns = .all
+      }
+      arrangement = next
     }
     .fileActionPresenters(actions)
     .nowPlayingBar(listener, layout: shownLayout)
@@ -252,7 +289,7 @@ struct BrowserView: View {
   /// Beside a listing, the sidebar ends on a book hinge. Beside an open file
   /// it keeps its usual width; the listing meets the file there instead.
   private var sidebarFold: CGFloat? {
-    activeBrowser.file == nil ? bookFold : nil
+    activeBrowser.file == nil ? arrangement?.hinge : nil
   }
 
   @ViewBuilder
@@ -460,8 +497,12 @@ private struct Sidebar: View {
         destinationButton("Shared", symbol: "person.2", destination: .shared)
         destinationButton("Search", symbol: "magnifyingglass", destination: .search)
       }
-      Section("Folders") {
+      Section {
         FolderRows(list: folders, session: session, openFolder: openFolder)
+      } header: {
+        if folders.loaded.value?.isEmpty == false {
+          Text("Folders").foregroundStyle(Color.supportingText)
+        }
       }
       Section {
         Button("Trash", systemImage: "trash", action: openTrash)
@@ -469,6 +510,7 @@ private struct Sidebar: View {
       }
     }
     .listStyle(.sidebar)
+    .environment(\.defaultMinListRowHeight, 44)
     .accessibilityIdentifier("Sidebar")
     .navigationTitle("Lexidraw")
     .task(id: [browser.reloads, folders.attempts]) {
@@ -482,7 +524,10 @@ private struct Sidebar: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
     }
-    .listRowBackground(self.destination == destination ? Color.accentColor.opacity(0.15) : nil)
+    .listRowBackground(
+      RoundedRectangle(cornerRadius: 14)
+        .fill(self.destination == destination ? Color.ink.opacity(0.10) : .clear)
+    )
     .accessibilityAddTraits(self.destination == destination ? .isSelected : [])
     .keyboardShortcut(destination == .library ? "1" : destination == .shared ? "2" : "3", modifiers: .command)
   }

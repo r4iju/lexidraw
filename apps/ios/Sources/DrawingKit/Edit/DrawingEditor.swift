@@ -82,6 +82,8 @@ public final class DrawingEditor {
   public var style = ElementStyle()
   /// How far the view is zoomed in, which sets how near a finger must come.
   public var zoom = 1.0
+  /// Minimum transform target in view points. Unset uses the web canvas geometry.
+  public var minimumTouchTarget: Double = 0
   /// The text being written, while it is.
   public var editingText: String? { editing.flatMap { element($0.id)?["originalText"]?.stringValue } }
   public var editingTextId: String? { editing?.id }

@@ -52,6 +52,8 @@ public final class EditorView: UIScrollView, UITextInput {
   /// UIKit shows no keyboard for it, as `UITextInput.isEditable` asks, and
   /// it sends the model nothing that edits.
   public private(set) var isEditable: Bool
+  /// A user dismissal outlives the input view when navigation moves this editor.
+  public private(set) var keyboardDismissed = false
   private var textInteraction: UITextInteraction?
   private var checkboxTap: CheckboxTap?
   private let editingChildren = NSHashTable<EditorView>.weakObjects()
@@ -97,7 +99,10 @@ public final class EditorView: UIScrollView, UITextInput {
     link: { [weak self] in self?.addLink() },
     undo: { [weak self] in self?.history.undo() },
     redo: { [weak self] in self?.history.redo() },
-    hideKeyboard: { [weak self] in self?.resignFirstResponder() },
+    hideKeyboard: { [weak self] in
+      guard let self, self.resignFirstResponder() else { return }
+      self.keyboardDismissed = true
+    },
     menus: { [unowned self] in formattingMenus() })
 
   public override var inputAccessoryView: UIView? { isEditable && model.isEditable && model.supportsRichText ? formattingBar : nil }
@@ -1139,6 +1144,7 @@ public final class EditorView: UIScrollView, UITextInput {
   /// somewhere to go.
   public override func becomeFirstResponder() -> Bool {
     guard super.becomeFirstResponder() else { return false }
+    keyboardDismissed = false
     if modelSelection() == nil { sendSelection() }
     refreshTypeahead()
     return true
