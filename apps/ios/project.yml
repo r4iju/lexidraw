@@ -162,6 +162,7 @@ targets:
     sources:
       - DrawingHarness
       - App/FileNavigation.swift
+      - App/Loaded.swift
       - HarnessSupport
       - App/DrawingEditorView.swift
       - App/EditorCanvas.swift
