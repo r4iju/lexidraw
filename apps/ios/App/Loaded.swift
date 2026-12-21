@@ -63,7 +63,8 @@ extension View {
               EmptyView()
             }
           }
-          .frame(width: clear.width, height: nil)
+          .padding(.horizontal, 8)
+          .frame(width: clear.width)
           .frame(minHeight: clear.height)
           .frame(maxWidth: .infinity, alignment: .leading)
         }

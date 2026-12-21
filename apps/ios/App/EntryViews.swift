@@ -24,8 +24,10 @@ struct FileRow: View {
     return entry.kind != .folder || entry.access != .owner
   }
 
-  private var detail: String {
-    guard typeSize.isAccessibilitySize, let entry = file as? Entry else { return caption }
+  private var detail: String { typeSize.isAccessibilitySize ? summary : caption }
+
+  private var summary: String {
+    guard let entry = file as? Entry else { return caption }
     switch entry.access {
     case .read: return "Read only"
     case .edit: return "Can edit"
@@ -62,7 +64,7 @@ struct FileRow: View {
             if let folder = (file as? SearchResult)?.folder {
               Text("In \(folder.title)").accessibilityLabel(detail)
             } else if !detail.isEmpty {
-              Text(detail)
+              Text(summary).accessibilityLabel(detail)
             }
           }
         }
