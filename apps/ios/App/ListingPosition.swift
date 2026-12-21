@@ -91,7 +91,8 @@ private final class ListingViewport {
     let inset: UIEdgeInsets
     let y: CGFloat
     let bottom: CGFloat
-    let scrolling: Bool
+    let dragging: Bool
+    let decelerating: Bool
 
     @MainActor init(_ list: UIScrollView) {
       size = list.bounds.size
@@ -100,7 +101,8 @@ private final class ListingViewport {
       inset = list.adjustedContentInset
       y = list.contentOffset.y
       bottom = list.contentSize.height + inset.bottom - size.height
-      scrolling = list.isDragging || list.isDecelerating || list.isScrollAnimating
+      dragging = list.isDragging
+      decelerating = list.isDecelerating
     }
 
     var atEnd: Bool { y >= bottom - 2 }
@@ -150,14 +152,18 @@ private final class ListingViewport {
     let current = Snapshot(list)
     let old = previous
     let resized = current.resized(from: old)
-    // The split list can animate its offset after the column has finished resizing.
-    let adjusting = (resized || browser.file != nil) && list.isScrollAnimating && !list.isDragging
-    if current.bottom <= -current.inset.top + 1 || adjusting {
+    // A newly mounted split list can animate to the top after its first layout.
+    // Only a drag on this list can start a scroll that replaces the saved anchor.
+    let followingDrag = !resized && (old?.dragging == true || old?.decelerating == true)
+    let userScroll = current.dragging || (followingDrag && current.decelerating)
+    if current.bottom <= -current.inset.top + 1
+      || (!userScroll && (list.isScrollAnimating || current.decelerating)) {
       previous = nil
       return
     }
+    guard userScroll || !list.isTracking else { return }
     previous = current
-    if current.scrolling || (old?.scrolling == true && !resized) {
+    if userScroll || followingDrag {
       if current.atStart {
         browser.scrollAnchors[folder] = nil
       } else if current.atEnd {
@@ -168,13 +174,12 @@ private final class ListingViewport {
       return
     }
 
-    guard !list.isTracking else { return }
     switch browser.scrollAnchors[folder] {
     case .bottom:
       // Estimated row heights can change again after a rotation. The final
       // inset and measured content extent determine the real bottom.
       guard !current.atEnd, resized || old?.bottom != current.bottom
-        || (old?.atEnd == true && current.atStart) else { return }
+        || (old?.atStart == false && current.atStart) else { return }
       list.setContentOffset(CGPoint(x: list.contentOffset.x, y: current.bottom), animated: false)
       previous = Snapshot(list)
     case .row(let id) where resized:
