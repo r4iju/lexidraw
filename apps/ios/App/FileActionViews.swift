@@ -281,13 +281,15 @@ private struct RenameSheet: View {
         Section {
           FileRow(entry: entry)
         }
-        Section("File name") {
-          TextField("Title", text: $actions.title)
+        Section {
+          TextField("Title", text: $actions.title, prompt: Text("Title").foregroundStyle(Color.supportingText))
             .accessibilityLabel("Title")
             .autocorrectionDisabled()
             .focused($naming)
             .submitLabel(.done)
             .onSubmit(submit)
+        } header: {
+          Text("File name").foregroundStyle(Color.primary)
         }
       }
       .navigationTitle("Rename")
@@ -337,15 +339,17 @@ private struct Destinations: View {
 
   var body: some View {
     List {
-      Section("Moving") {
+      Section {
         FileRow(entry: entry)
+      } header: {
+        Text("Moving").foregroundStyle(Color.primary)
       }
       Section {
         ForEach(folders.value ?? []) { candidate in
           // A folder cannot go inside itself, so its own contents are no destination.
           if candidate.id == entry.id {
             Label(candidate.title, systemImage: "folder")
-              .foregroundStyle(.secondary)
+              .foregroundStyle(Color.supportingText)
           } else {
             NavigationLink(value: candidate) {
               Label(candidate.title, systemImage: "folder")
@@ -353,10 +357,10 @@ private struct Destinations: View {
           }
         }
       } header: {
-        Text("Choose a destination")
+        Text("Choose a destination").foregroundStyle(Color.primary)
       } footer: {
         if let note {
-          Text(note)
+          Text(note).foregroundStyle(Color.supportingText)
         }
       }
     }

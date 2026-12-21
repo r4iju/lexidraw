@@ -84,6 +84,7 @@ struct FolderView: View {
       }
       ToolbarItem {
         TagFilter(ownTags: shown.value?.ownTags ?? [])
+          .disabled(shown.value == nil)
       }
       if mayCreate {
         ToolbarItem {
@@ -226,12 +227,11 @@ private struct FilterHint: View {
         Label("Tagged \(tags.formatted(.list(type: .and)))", systemImage: "line.3.horizontal.decrease.circle")
           .fixedSize()
           .foregroundStyle(Color.supportingText)
-        TagFilter(ownTags: tags, title: tags.count == 1 ? "1 tag" : "\(tags.count) tags")
-          .frame(minHeight: 44)
+        TagFilter(ownTags: tags, selectedOnly: true)
       }
       Spacer()
       Button { browser.tags = [] } label: {
-        Text("Clear").frame(minWidth: 44, minHeight: 44)
+        Text("Clear").frame(minWidth: 44, minHeight: 44).contentShape(.rect)
       }
       .accessibilityLabel("Clear filters")
       .buttonStyle(.borderless)
@@ -244,28 +244,44 @@ private struct FilterHint: View {
 private struct TagFilter: View {
   /// The caller's own tags; a reader never sees an owner's.
   let ownTags: [String]
-  var title = "Filter by Tags"
+  var selectedOnly = false
   @Environment(Browser.self) private var browser
+  @State private var explainingTags = false
 
   var body: some View {
-    Menu {
-      if ownTags.isEmpty {
-        Text("No tags yet. Tag files on the web to filter by them here.")
-      } else {
-        Section("Show Files Tagged") {
-          ForEach(ownTags, id: \.self) { tag in
-            Toggle(tag, isOn: chosen(tag))
-          }
+    if ownTags.isEmpty && browser.tags.isEmpty {
+      Button("Filter by Tags", systemImage: "line.3.horizontal.decrease.circle") {
+        explainingTags = true
+      }
+      .accessibilityHint("Explains how to add tags.")
+      .alert("No tags yet", isPresented: $explainingTags) {
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text("Tag files on the web to filter by them here.")
+      }
+    } else {
+      Menu {
+        ForEach(ownTags, id: \.self) { tag in
+          Toggle(tag, isOn: chosen(tag))
         }
         if !browser.tags.isEmpty {
+          Divider()
           Button("Show All Files", systemImage: "xmark.circle") { browser.tags = [] }
         }
+      } label: {
+        if selectedOnly {
+          Label(ownTags.count == 1 ? "1 tag" : "\(ownTags.count) tags",
+            systemImage: "line.3.horizontal.decrease.circle.fill")
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
+        } else {
+          Label("Filter by Tags", systemImage: browser.tags.isEmpty
+            ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
       }
-    } label: {
-      Label(
-        title,
-        systemImage: browser.tags.isEmpty
-          ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+      .accessibilityLabel(selectedOnly ? "Selected tags" : "Filter by Tags")
+      .accessibilityValue(browser.tags.sorted().formatted(.list(type: .and)))
+      .accessibilityHint(selectedOnly ? "Remove a tag or show all files." : "Choose tags to filter the file list.")
     }
   }
 

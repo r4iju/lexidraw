@@ -227,8 +227,8 @@ private struct DocumentContent: View {
             Button("Comments", systemImage: "bubble.left.and.bubble.right") {
               editorReference.view?.presentComments()
             }
-            Section("AI Power") {
-              Button("Chat", systemImage: "bubble.left") { chatComposer = true }
+            Section {
+              Button("Chat with AI", systemImage: "bubble.left") { chatComposer = true }
               if editing.mode == .editing {
                 Button("Generate image", systemImage: "photo.badge.plus") { imageComposer = true }
                 Button("Document action", systemImage: "wand.and.stars") {
@@ -245,6 +245,7 @@ private struct DocumentContent: View {
               }
             }
           }
+          .accessibilityHint("Opens comments and AI Power tools for this document.")
         }
         if editing.mode == .editing {
           ToolbarItem(placement: .topBarTrailing) {
@@ -311,7 +312,7 @@ private struct DocumentContent: View {
           "Read only: this document has parts the app can’t edit yet",
           systemImage: "eye")
         Text("Unsupported: \(ListFormatter.localizedString(byJoining: editing.model.uneditableParts)). The original content is preserved.")
-          .foregroundStyle(.secondary)
+          .foregroundStyle(Color.supportingText)
       case .editing:
         if editing.conflict {
           Label("Newer edits available", systemImage: "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90")
@@ -330,6 +331,7 @@ private struct DocumentContent: View {
             }
           }
           .buttonStyle(.bordered)
+          .controlSize(.large)
           .disabled(editing.copying)
           if editing.copying { ProgressView("Saving a copy…") }
           if let problem = editing.copyProblem { Text(problem) }
@@ -337,12 +339,13 @@ private struct DocumentContent: View {
           Text("Couldn’t save “\(editing.title)”. Try again. \(message)")
           Button("Try Again") { Task { await editing.saveNow() } }
             .buttonStyle(.bordered)
+            .controlSize(.large)
         }
       }
     }
     .font(.footnote)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal)
+    .padding(.horizontal, 32)
     .padding(.vertical, 12)
     .background(Color(uiColor: .systemBackground))
     .overlay(alignment: .bottom) { Divider() }

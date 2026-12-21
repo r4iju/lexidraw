@@ -106,12 +106,29 @@ final class LibraryJourneysUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Garden sketch"].exists)
   }
 
+  func testNoTagsExplainsHowToStartAndReturnsToTheLibrary() {
+    app.terminate()
+    app.launchEnvironment["BROWSER_SCENARIO"] = "basic"
+    app.launch()
+    XCTAssertTrue(app.staticTexts["Readme"].waitForExistence(timeout: 5))
+    app.buttons["Filter by Tags"].tap()
+    let alert = app.alerts["No tags yet"]
+    XCTAssertTrue(alert.waitForExistence(timeout: 5))
+    XCTAssertTrue(alert.staticTexts["Tag files on the web to filter by them here."].exists)
+    alert.buttons["OK"].tap()
+    XCTAssertTrue(app.staticTexts["Readme"].exists)
+    XCTAssertFalse(app.buttons["Clear filters"].exists)
+  }
+
   func testTagFiltersRemainVisibleAcrossFoldersAndCanClearAnEmptyResult() {
     app.buttons["Projects"].tap()
     XCTAssertTrue(app.staticTexts["Projects plan"].waitForExistence(timeout: 5))
     app.buttons["Filter by Tags"].tap()
+    XCTAssertTrue(app.buttons["Work"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.staticTexts["Show Files Tagged"].exists)
     app.buttons["Work"].tap()
     XCTAssertTrue(app.staticTexts["Tagged Work"].waitForExistence(timeout: 5))
+    XCTAssertEqual(app.buttons["Filter by Tags"].value as? String, "Work")
     XCTAssertTrue(app.staticTexts["Projects plan"].exists)
     XCTAssertFalse(app.staticTexts["Design reference"].exists)
     app.tabBars.buttons["Shared"].tap()

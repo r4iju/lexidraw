@@ -50,9 +50,8 @@ struct TrashView: View {
       }
     }
     .overlay(for: trash, what: "the Trash", retry: load, isEmpty: \.isEmpty) {
-      ContentUnavailableView(
-        "The Trash is empty", systemImage: "trash",
-        description: Text("Files you delete wait here until you restore them."))
+      ContentMessage(title: "The Trash is empty", symbol: "trash",
+        description: "Files you delete wait here until you restore them.") { EmptyView() }
     }
     .accountControl()
     .navigationTitle("Trash")

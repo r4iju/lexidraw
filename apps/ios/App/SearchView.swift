@@ -215,7 +215,9 @@ private struct SearchView: View {
         ContentMessage(title: "Couldn’t search", symbol: "wifi.exclamationmark", description: message) {
           Button("Try Again") { search.run() }
             .buttonStyle(.borderedProminent)
-            .frame(minHeight: 44)
+            .controlSize(.large)
+            .tint(.actionFill)
+            .foregroundStyle(.white)
           clearButton.buttonStyle(.borderless)
         }
         .listRowBackground(Color.clear)

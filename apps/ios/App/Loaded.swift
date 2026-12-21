@@ -54,6 +54,8 @@ extension View {
             case .failed(let message):
               ContentMessage(title: "Couldn’t load \(what)", symbol: "wifi.exclamationmark", description: message) {
                 Button("Try Again") { Task { await retry() } }
+                  .buttonStyle(.bordered)
+                  .controlSize(.large)
               }
             case .unreadable:
               ContentMessage(title: "Can’t open \(what)", symbol: "exclamationmark.triangle",
