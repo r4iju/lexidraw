@@ -144,12 +144,15 @@ extension View {
 
 private struct FileActionMenu: ViewModifier {
   let entry: Entry
+  @Environment(Browser.self) private var browser
   @Environment(FileActions.self) private var actions
   @Environment(\.dynamicTypeSize) private var typeSize
 
   func body(content: Content) -> some View {
+    let selected = browser.file?.id == entry.id
     HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 8) {
       content
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, alignment: .leading)
       Menu {
@@ -164,6 +167,7 @@ private struct FileActionMenu: ViewModifier {
       .accessibilityLabel("Actions for \(entry.title)")
       .accessibilityHint("Share or organize this \(entry.kind.label.lowercased())")
     }
+      .listRowBackground(selected ? Color.ink.opacity(0.12) : nil)
       .contextMenu { FileMenuContents(entry: entry) }
       .swipeActions(edge: .leading) {
         if entry.access.may(.rename) {

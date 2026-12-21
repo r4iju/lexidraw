@@ -106,7 +106,7 @@ extension GeometryProxy {
       for region in reservedRegions(kind: .division) where region.isActive {
         let fold = region.frame
         if fold.intersects(bounds), fold.height > fold.width, fold.minX > size.width / 4 {
-          return fold.minX
+          return fold.midX
         }
       }
     }
@@ -127,13 +127,13 @@ struct ContentMessage<Actions: View>: View {
     VStack(spacing: 16) {
       Image(systemName: symbol)
         .font(.largeTitle)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.supportingText)
         .accessibilityHidden(true)
       Text(title)
         .font(.title2.bold())
         .accessibilityAddTraits(.isHeader)
       Text(description)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.supportingText)
       actions
     }
     .multilineTextAlignment(.center)
@@ -183,4 +183,49 @@ struct FileScreen<Value, Content: View>: View {
     loaded = result
     if let kept, let value = result.value { sessions?.keep(value, as: kept) }
   }
+}
+
+/// The compact navigation title opens to show the complete file name.
+struct FileTitle<Status: View>: View {
+  let title: String
+  @ViewBuilder let status: Status
+  @State private var showingTitle = false
+
+  var body: some View {
+    VStack(spacing: 1) {
+      Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+      status.font(.caption).foregroundStyle(Color.supportingText)
+    }
+    .lineLimit(1)
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .frame(minHeight: 44)
+    .contentShape(.rect)
+    .onTapGesture { showingTitle = true }
+    .accessibilityShowsLargeContentViewer { Text(title) }
+    .popover(isPresented: $showingTitle) {
+      ViewThatFits(in: .vertical) {
+        fullTitle
+        ScrollView { fullTitle }
+      }
+      .frame(idealWidth: 300, maxHeight: 260)
+      .presentationCompactAdaptation(.popover)
+    }
+  }
+
+  private var fullTitle: some View {
+    Text(title)
+      .font(.title3.weight(.semibold))
+      .fixedSize(horizontal: false, vertical: true)
+      .textSelection(.enabled)
+      .padding()
+  }
+}
+
+extension Color {
+  static let ink = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+      ? UIColor(red: 0.55, green: 0.73, blue: 1, alpha: 1)
+      : UIColor(red: 0.12, green: 0.30, blue: 0.77, alpha: 1)
+  })
+  static let supportingText = Color.primary.opacity(0.74)
 }

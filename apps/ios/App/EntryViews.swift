@@ -19,6 +19,24 @@ struct FileRow: View {
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.dynamicTypeSize) private var typeSize
 
+  private var showsKind: Bool {
+    guard let entry = file as? Entry else { return true }
+    return entry.kind != .folder || entry.access != .owner
+  }
+
+  private var detail: String {
+    guard typeSize.isAccessibilitySize, let entry = file as? Entry else { return caption }
+    switch entry.access {
+    case .read: return "Read only"
+    case .edit: return "Can edit"
+    case .owner:
+      if entry.kind == .folder, entry.folderCount > 0 {
+        return entry.folderCount == 1 ? "1 folder" : "\(entry.folderCount) folders"
+      }
+      return entry.updatedAt.formatted(.relative(presentation: .named))
+    }
+  }
+
   var body: some View {
     HStack(spacing: 12) {
       if !typeSize.isAccessibilitySize {
@@ -28,27 +46,35 @@ struct FileRow: View {
         Text(file.title)
           .font(.body.weight(.semibold))
           .foregroundStyle(.primary)
-          .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+          .lineLimit(nil)
           .fixedSize(horizontal: false, vertical: true)
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 5) {
-            Text(file.kind.label)
-            Text("·").accessibilityHidden(true)
-            Text(caption)
+            if showsKind {
+              Text(file.kind.label)
+              Text("·").accessibilityHidden(true)
+            }
+            Text(detail)
           }
           .fixedSize()
           VStack(alignment: .leading, spacing: 2) {
-            Text(file.kind.label)
-            Text(caption).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            if showsKind { Text(file.kind.label) }
+            if let result = file as? SearchResult {
+              Text("In \(result.folder?.title ?? "Library or Shared")")
+                .accessibilityLabel(detail)
+            } else {
+              Text(detail)
+            }
           }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .font(.footnote)
-        .foregroundStyle(.primary.opacity(0.68))
+        .foregroundStyle(Color.supportingText)
       }
     }
     .multilineTextAlignment(.leading)
     .padding(.vertical, 4)
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     .contentShape(.rect)
   }
 }
@@ -192,6 +218,33 @@ extension Entry.Kind {
     case .document: "doc.text"
     case .drawing: "scribble.variable"
     case .url: "link"
+    }
+  }
+}
+
+/// Restore a list rebuilt by a change of layout. A relative position survives
+/// rows rewrapping at a new width, including the end of the list.
+struct ListingPosition: ViewModifier {
+  var folder: String?
+  let ids: [String]
+  @Environment(Browser.self) private var browser
+
+  func body(content: Content) -> some View {
+    ScrollViewReader { proxy in
+      content
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+          let offset = geometry.contentOffset.y + geometry.contentInsets.top
+          let height = geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
+          let travel = max(1, height - geometry.containerSize.height)
+          return min(1, max(0, offset / travel))
+        } action: { previous, fraction in
+          if previous != fraction { browser.scrollAnchors[folder] = fraction }
+        }
+        .task(id: ids.isEmpty) {
+          guard !ids.isEmpty, let fraction = browser.scrollAnchors[folder], fraction > 0 else { return }
+          let index = Int((fraction * CGFloat(ids.count - 1)).rounded())
+          proxy.scrollTo(ids[index], anchor: UnitPoint(x: 0.5, y: fraction))
+        }
     }
   }
 }

@@ -25,6 +25,8 @@ import UIKit
     insert = Self.button("Insert", symbol: "plus.circle")
     super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 48), inputViewStyle: .keyboard)
     allowsSelfSizing = true
+    backgroundColor = .systemBackground
+    let edge: CGFloat = 32
     let scroll = UIScrollView()
     scroll.showsHorizontalScrollIndicator = false
     scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -42,9 +44,9 @@ import UIKit
     fill.priority = .defaultHigh
     NSLayoutConstraint.activate([
       fill,
-      scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+      scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: edge - 8),
       scroll.trailingAnchor.constraint(equalTo: hide.leadingAnchor, constant: -4),
-      hide.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+      hide.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -edge),
       hide.centerYAnchor.constraint(equalTo: centerYAnchor),
       hide.widthAnchor.constraint(equalToConstant: 44),
       hide.heightAnchor.constraint(equalToConstant: 44),

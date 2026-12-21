@@ -17,16 +17,17 @@ struct SharedView: View {
               .fileActions(for: entry)
           }
         } header: {
-          Text("Shared files")
+          Text("Shared files").foregroundStyle(Color.primary)
         }
         Text("Available here even when you can’t open their folders. Each file’s access determines what you can change.")
           .font(.footnote)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(Color.supportingText)
           .fixedSize(horizontal: false, vertical: true)
           .listRowSeparator(.hidden)
           .listRowBackground(Color.clear)
       }
     }
+    .modifier(ListingPosition(ids: shared.value?.map(\.id) ?? []))
     .overlay(for: shared, what: "Shared", retry: load, isEmpty: \.isEmpty) {
       ContentUnavailableView(
         "Nothing shared with you", systemImage: "person.2",

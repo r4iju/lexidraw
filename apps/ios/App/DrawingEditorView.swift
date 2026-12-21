@@ -188,10 +188,12 @@ struct DrawingEditorScreen: View {
 
   var body: some View {
     EditorCanvas(editing: editing, background: drawing.background, theme: theme)
-      .ignoresSafeArea(edges: [.horizontal, .bottom])
-      .navigationSubtitle(status)
+      .background(Color(cgColor: theme.color(drawing.background)).ignoresSafeArea())
       .navigationBarBackButtonHidden(layout == .tabs)
       .toolbar {
+        ToolbarItem(placement: .principal) {
+          FileTitle(title: drawing.title) { Text(status) }
+        }
         if layout == .tabs {
           ToolbarItem(placement: .topBarLeading) {
             Button("Back", systemImage: "chevron.left") {
@@ -225,14 +227,9 @@ struct DrawingEditorScreen: View {
                 .presentationCompactAdaptation(.popover)
             }
         }
-        if layout == .split {
-          ToolbarItemGroup(placement: .bottomBar) { toolPicker }
-        }
       }
-      .safeAreaInset(edge: .bottom) {
-        if layout == .tabs {
-          toolPicker.padding(8).frame(maxWidth: .infinity).background(.bar)
-        }
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        toolPicker.padding(.horizontal, 12).frame(maxWidth: .infinity).background(.bar)
       }
       .alert("Someone else changed this drawing", isPresented: .constant(editing.status == .conflict)) {
         Button("Keep My Changes") { editing.keepMine() }
@@ -294,7 +291,9 @@ struct DrawingEditorScreen: View {
     }
     .pickerStyle(.segmented)
     .labelStyle(.iconOnly)
-    .fixedSize()
+    .controlSize(.large)
+    .frame(maxWidth: 400, minHeight: 48)
+    .contentShape(.rect)
   }
 
   private func buttons(_ buttons: [EditorButton]) -> some View {

@@ -53,7 +53,8 @@ final class EditorCanvasView: UIView, UIGestureRecognizerDelegate, UITextViewDel
   private var zoom = 1.0 {
     didSet { editor.zoom = zoom }
   }
-  private var fitted = false
+  private var fittedSize: CGSize = .zero
+  private var userPositioned = false
   /// The touch the editor is following.
   private var active: UITouch?
   /// A finger moving the drawing, when only the pencil draws.
@@ -107,8 +108,14 @@ final class EditorCanvasView: UIView, UIGestureRecognizerDelegate, UITextViewDel
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    guard !fitted, bounds.width > 0, bounds.height > 0 else { return }
-    fitted = true
+    guard bounds.size != fittedSize, bounds.width > 0, bounds.height > 0 else { return }
+    defer { fittedSize = bounds.size }
+    if userPositioned {
+      scroll.x += (bounds.width - fittedSize.width) / (2 * zoom)
+      scroll.y += (bounds.height - fittedSize.height) / (2 * zoom)
+      viewportChanged()
+      return
+    }
     let content = PreparedScene(restoreElements(editor.elements), theme: theme, measurer: FontLibrary.shared)
       .contentBounds
     guard content.minX.isFinite, content.maxX.isFinite, content.minY.isFinite, content.maxY.isFinite else {
@@ -141,6 +148,7 @@ final class EditorCanvasView: UIView, UIGestureRecognizerDelegate, UITextViewDel
   }
 
   private func viewportChanged() {
+    userPositioned = true
     setNeedsDisplay()
     showTextBox()
   }

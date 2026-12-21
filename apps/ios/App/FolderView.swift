@@ -24,6 +24,9 @@ struct FolderView: View {
         ListingSections(listing: listing)
       }
     }
+    .modifier(ListingPosition(folder: folder?.id, ids: shown.value.map {
+      ($0.listing.folders + $0.listing.files).map(\.id)
+    } ?? []))
     .overlay(
       for: shown, what: title, retry: load,
       isEmpty: { $0.listing.folders.isEmpty && $0.listing.files.isEmpty }
