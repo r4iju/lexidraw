@@ -1,7 +1,7 @@
 import "server-only";
-import { JSDOM } from "jsdom";
 import { Readability } from "@mozilla/readability";
 import sanitizeHtml from "sanitize-html";
+import { parseArticleDocument } from "~/server/extractors/article-document";
 
 export type ExtractedArticle = {
   title: string;
@@ -21,8 +21,7 @@ export async function extractArticleFromUrl(
     throw new Error(`Failed to fetch article: ${res.status} ${res.statusText}`);
   }
   const html = await res.text();
-  const dom = new JSDOM(html, { url });
-  const doc = dom.window.document;
+  const doc = parseArticleDocument(html, url);
   const reader = new Readability(doc);
   const article = reader.parse();
   const title = article?.title?.trim() || (doc.title || "").trim();

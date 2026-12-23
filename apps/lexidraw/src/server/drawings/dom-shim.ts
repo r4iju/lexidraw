@@ -1,4 +1,4 @@
-import { JSDOM } from "jsdom";
+import { parseHTML } from "linkedom";
 
 /** The globals the shim owns, restored to what they were on the way out. */
 const SHIMMED = [
@@ -27,11 +27,7 @@ let depth = 0;
  * measured by the provider `converter.ts` installs.
  */
 function buildShim(): Record<string, unknown> {
-  const dom = new JSDOM("<!doctype html><html><body></body></html>", {
-    pretendToBeVisual: true,
-    url: "http://localhost/",
-  });
-  const { window } = dom;
+  const window = parseHTML("<!doctype html><html><body></body></html>");
 
   const context2d = {
     filter: "none",
@@ -53,10 +49,17 @@ function buildShim(): Record<string, unknown> {
     stroke() {},
     translate() {},
   };
-  window.HTMLCanvasElement.prototype.getContext = (() => context2d) as never;
+  const createElement = window.document.createElement.bind(window.document);
+  Object.defineProperty(window.document, "createElement", {
+    value(tagName: string, options?: ElementCreationOptions) {
+      const element = createElement(tagName, options);
+      if (tagName.toLowerCase() === "canvas")
+        Object.defineProperty(element, "getContext", { value: () => context2d });
+      return element;
+    },
+  });
 
-  // jsdom has no font loading, and the editor registers its own fonts on
-  // import; the registrations are never used because nothing is rasterized.
+  // The editor registers fonts on import, but the shim never rasterizes text.
   class FontFaceStub {
     readonly family: string;
     readonly status = "loaded";
@@ -88,7 +91,7 @@ function buildShim(): Record<string, unknown> {
     parent: window,
     document: window.document,
     navigator: window.navigator,
-    location: window.location,
+    location: new URL("http://localhost/"),
     devicePixelRatio: 1,
     Element: window.Element,
     HTMLElement: window.HTMLElement,

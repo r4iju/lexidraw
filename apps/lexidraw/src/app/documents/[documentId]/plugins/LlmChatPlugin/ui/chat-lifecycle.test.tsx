@@ -29,6 +29,9 @@ import { ChatComposer } from "./chat-composer";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { Reset } from "./reset";
 installDom("http://localhost");
+// Browser code can cancel a window timer through the equivalent global API.
+window.setTimeout = globalThis.setTimeout;
+window.clearTimeout = globalThis.clearTimeout;
 window.HTMLElement.prototype.scrollTo = () => {};
 // The unused diagram package probes canvas at import; this fixture does not draw.
 Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
@@ -325,14 +328,16 @@ async function surface() {
   await click(button("Chat mode"));
   await until(() => button("Review context")?.disabled === false);
   const review = async (turnIds = ["turn-0", "turn-1"]) => {
+    const turnBoxes = () =>
+      Array.from(document.querySelectorAll<HTMLInputElement>('[name="turn"]'));
+    await until(() =>
+      turnIds.every((id) => turnBoxes().some((box) => box.value === id)),
+    );
     const prompt =
       document.querySelector<HTMLTextAreaElement>('[name="prompt"]');
     if (!prompt) throw new Error("Missing prompt");
     prompt.value = "Why?";
-    for (const box of document.querySelectorAll<HTMLInputElement>(
-      '[name="turn"]',
-    ))
-      box.checked = turnIds.includes(box.value);
+    for (const box of turnBoxes()) box.checked = turnIds.includes(box.value);
     await click(button("Review context"));
   };
   return {
@@ -436,9 +441,10 @@ test("finite selected input survives the real app boundary and archive reload; r
     const reloaded = await chat.mount();
     try {
       await click(button("Chat mode"));
-      await until(
-        () => document.body.textContent?.includes("a".repeat(16000)) === true,
-      );
+      await until(() => {
+        const text = document.body.textContent ?? "";
+        return text.includes("a".repeat(16000)) && text.includes("Done.");
+      });
       expect(document.body.textContent).toContain("Saved 0");
       expect(document.body.textContent).toContain("Done.");
       chat.calls.length = 0;

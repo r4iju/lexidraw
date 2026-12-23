@@ -46,6 +46,29 @@ test("native article body sanitizes active HTML and loads the full page's images
 });
 
 describe("distilling a link", () => {
+  test("extracts an article without document tags and resolves its relative URLs", async () => {
+    const url = "https://news.example/posts/post";
+    const { asked, network } = site({
+      [url]: `<title>A Sample Article</title><base href="/assets/">${LONG.replace(
+        "</article>",
+        '<p><a href="related">Related</a></p><img src="photo.png" alt="Photo"></article>',
+      )}`,
+    });
+
+    const article = await extractAndSanitizeArticle({ url, network });
+
+    expect(article.title).toBe("A Sample Article");
+    expect(article.contentHtml).toContain("A sentence of the post");
+    expect(article.contentHtml).toContain(
+      'href="https://news.example/assets/related"',
+    );
+    expect(article.images).toContainEqual({
+      src: "https://news.example/assets/photo.png",
+      alt: "Photo",
+    });
+    expect(asked).toEqual([{ url, cookie: null }]);
+  });
+
   test("refuses a link to a private address, however it is written, asking nothing", async () => {
     const { asked, network } = site({});
     for (const url of [

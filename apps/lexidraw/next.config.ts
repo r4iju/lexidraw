@@ -116,6 +116,8 @@ const config = {
   // A PNG render rasterises with resvg, which is a native binding: it has to
   // be required at runtime rather than bundled.
   serverExternalPackages: ["@resvg/resvg-js"],
+  // Bundle these parsers so Vercel never loads their ESM dependencies via require().
+  transpilePackages: ["linkedom", "parse5"],
   // resvg reads the editor's fonts from disk, and nothing imports them, so
   // tracing cannot find them. Without this a deployed render draws every
   // label in a substitute font. Keyed on every entry rather than the two
