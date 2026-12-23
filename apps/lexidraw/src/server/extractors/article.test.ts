@@ -46,6 +46,38 @@ test("native article body sanitizes active HTML and loads the full page's images
 });
 
 describe("distilling a link", () => {
+  test("preserves paragraph boundaries when the HTML parser repairs a nested table", async () => {
+    const url = "https://news.example/posts/malformed";
+    const { network } = site({
+      [url]:
+        "<title>Malformed fixture</title><main><h1>Heading</h1>" +
+        "<p>One<p>Two<table><tr><td>Three</table>" +
+        "<p>A sentence of the post, long enough to read.</p>".repeat(20) +
+        "<p>Unclosed article",
+    });
+
+    const article = await extractAndSanitizeArticle({ url, network });
+
+    expect(article.contentHtml).toContain(
+      "<p>One</p><p>Two</p><p>Three</p><p></p>",
+    );
+  });
+
+  test("keeps inert template content out of the article", async () => {
+    const url = "https://news.example/posts/template";
+    const { network } = site({
+      [url]: LONG.replace(
+        "</article>",
+        "<template><p>Template placeholder</p></template></article>",
+      ),
+    });
+
+    const article = await extractAndSanitizeArticle({ url, network });
+
+    expect(article.contentHtml).toContain("A sentence of the post");
+    expect(article.contentHtml).not.toContain("Template placeholder");
+  });
+
   test("extracts an article without document tags and resolves its relative URLs", async () => {
     const url = "https://news.example/posts/post";
     const { asked, network } = site({
