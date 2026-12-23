@@ -18,7 +18,10 @@ const manifest = JSON.parse(
 );
 const productionHostname = new URL(manifest.productionUrls[0]).hostname;
 
-function buildWith(t, { runner = true, hostname, mountedHostname } = {}) {
+function buildWith(
+  t,
+  { runner = true, hostname, mountedHostname, esmExternal } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), "lexidraw-build-test-"));
   t.after(() => rmSync(dir, { recursive: true }));
   const appEnv = join(dir, "apps", "lexidraw");
@@ -29,7 +32,16 @@ function buildWith(t, { runner = true, hostname, mountedHostname } = {}) {
       ? `VERCEL_URL=${mountedHostname}\n`
       : "NODE_ENV=production\n",
   );
-  writeFileSync(join(dir, "next"), '#!/bin/sh\nprintf "%s" "$VERCEL_URL"\n', {
+  for (const route of ["api/v1/[...trpc]", "api/trpc/[trpc]"]) {
+    const entry = join(appEnv, ".next", "server", "app", route);
+    mkdirSync(entry, { recursive: true });
+    writeFileSync(
+      join(entry, "route.js"),
+      esmExternal ? 'require("./external.mjs");' : "module.exports = {};",
+    );
+    if (esmExternal) writeFileSync(join(entry, "external.mjs"), "export {};");
+  }
+  writeFileSync(join(dir, "next"), '#!/bin/sh\nprintf "%s\\n" "$VERCEL_URL"\n', {
     mode: 0o700,
   });
 
@@ -42,8 +54,13 @@ function buildWith(t, { runner = true, hostname, mountedHostname } = {}) {
     },
     encoding: "utf8",
   });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout;
+  if (esmExternal) {
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /ERR_REQUIRE_ESM/);
+  } else {
+    assert.equal(result.status, 0, result.stderr);
+  }
+  return result.stdout.split("\n", 1)[0];
 }
 
 test("runner builds use the Delivery hostname when Vercel did not set one", (t) => {
@@ -70,4 +87,8 @@ test("plain builds leave hostname selection to the caller", (t) => {
     buildWith(t, { runner: false, hostname: "localhost" }),
     "localhost",
   );
+});
+
+test("builds reject a generated route that requires an ESM external", (t) => {
+  buildWith(t, { runner: false, esmExternal: true });
 });

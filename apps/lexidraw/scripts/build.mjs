@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 if (process.env.PRUN_ENV_DIR) {
   // The runner masks checkout env files so the Vercel builder cannot bundle
@@ -44,4 +45,15 @@ const result = spawnSync(
   },
 );
 if (result.error) throw result.error;
-process.exit(result.status ?? 1);
+if (result.status !== 0) process.exit(result.status ?? 1);
+
+const check = spawnSync(
+  process.execPath,
+  [
+    fileURLToPath(new URL("./check-server-externals.mjs", import.meta.url)),
+    "--built",
+  ],
+  { stdio: "inherit" },
+);
+if (check.error) throw check.error;
+process.exit(check.status ?? 1);

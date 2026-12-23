@@ -138,9 +138,9 @@ async function update(fn: () => void) {
   });
 }
 const savedPlayer = () =>
-  document.querySelector(
-    '[data-audio="https://example.invalid/saved.mp3?x=%2F&y=1"]',
-  );
+  Array.from(document.querySelectorAll("[data-audio]")).find(
+    (player) => player.getAttribute("data-audio") === saved.audioUrl,
+  ) ?? null;
 function requireSaved() {
   const player = savedPlayer();
   expect(player).not.toBeNull();

@@ -1,6 +1,5 @@
 import "server-only";
 
-import { JSDOM } from "jsdom";
 import sanitizeHtml, { type IOptions } from "sanitize-html";
 import { Readability } from "@mozilla/readability";
 import { z } from "zod";
@@ -17,6 +16,7 @@ import {
   Refused,
 } from "~/server/net/public-fetch";
 import env from "@packages/env";
+import { parseArticleDocument } from "./article-document";
 
 type DistilledImage = {
   src: string;
@@ -497,7 +497,7 @@ export async function extractAndSanitizeArticle({
         // If still 403, try AMP/mobile alternate if present in 403 body
         if (secondary.status === 403) {
           try {
-            const doc403 = new JSDOM(primary.text).window.document;
+            const doc403 = parseArticleDocument(primary.text, url);
             const altHref =
               doc403
                 .querySelector("link[rel='amphtml']")
@@ -569,8 +569,7 @@ export async function extractAndSanitizeArticle({
       devLog("fetch:primary_ok", { chars: finalHtml.length });
     }
 
-    const dom = new JSDOM(finalHtml, { url });
-    const doc = dom.window.document;
+    const doc = parseArticleDocument(finalHtml, url);
     const reader = new Readability(doc);
     const article = reader.parse();
     devLog("readability:parsed", {
@@ -646,8 +645,7 @@ export async function extractAndSanitizeArticle({
           devLog("fallback:amp:response", { status: altRes.status });
           if (altRes.ok) {
             const altHtml = await altRes.text();
-            const altDom = new JSDOM(altHtml, { url: ampUrl });
-            const altDoc = altDom.window.document;
+            const altDoc = parseArticleDocument(altHtml, ampUrl);
             const altReader = new Readability(altDoc);
             const altArticle = altReader.parse();
             const altRaw = altArticle?.content || "";
@@ -757,8 +755,7 @@ export async function extractAndSanitizeArticle({
           devLog("fallback:canonical:response", { status: canRes.status });
           if (canRes.ok) {
             const canHtml = await canRes.text();
-            const canDom = new JSDOM(canHtml, { url: canonicalUrl });
-            const canDoc = canDom.window.document;
+            const canDoc = parseArticleDocument(canHtml, canonicalUrl);
             const canReader = new Readability(canDoc);
             const canArticle = canReader.parse();
             const canRaw = canArticle?.content || "";
@@ -832,8 +829,7 @@ export async function extractAndSanitizeArticle({
           const srcdoc = iframe.getAttribute("srcdoc");
           if (srcdoc?.trim().length) {
             try {
-              const sdDom = new JSDOM(srcdoc, { url });
-              const sdDoc = sdDom.window.document;
+              const sdDoc = parseArticleDocument(srcdoc, url);
               const sdReader = new Readability(sdDoc);
               const sdArticle = sdReader.parse();
               const sdRaw = sdArticle?.content || sdDoc.body?.innerHTML || "";
@@ -900,8 +896,7 @@ export async function extractAndSanitizeArticle({
             });
             if (!frRes.ok) continue;
             const frHtml = await frRes.text();
-            const frDom = new JSDOM(frHtml, { url: abs });
-            const frDoc = frDom.window.document;
+            const frDoc = parseArticleDocument(frHtml, abs);
             const frReader = new Readability(frDoc);
             const frArticle = frReader.parse();
             const frRaw = frArticle?.content || frDoc.body?.innerHTML || "";
@@ -933,9 +928,9 @@ export async function extractAndSanitizeArticle({
     }
 
     // Gather images from selected sanitized content
-    const tempDom = new JSDOM(selectedContentHtml);
+    const selectedDoc = parseArticleDocument(selectedContentHtml, url);
     const images: DistilledImage[] = Array.from(
-      tempDom.window.document.querySelectorAll("img"),
+      selectedDoc.querySelectorAll("img"),
     ).map((img) => ({
       src: img.getAttribute("src") || "",
       alt: img.getAttribute("alt") || undefined,

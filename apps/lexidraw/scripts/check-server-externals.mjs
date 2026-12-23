@@ -7,17 +7,27 @@
 // build instead of production.
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { resolve } from "node:path";
 
 const require = createRequire(import.meta.url);
 
 // Externals that ship as CommonJS and are loaded on the server. Add a package
 // here when it lands in `serverExternalPackages` or Next's default external
 // list and is imported from server code.
-const SERVER_EXTERNALS = ["jsdom", "@resvg/resvg-js"];
+const SERVER_EXTERNALS = ["@resvg/resvg-js"];
+
+// The API functions load the drawing and article modules. Check the emitted
+// entries so a bundled parser becoming an ESM external fails the build too.
+const BUILT_ENTRIES = [
+  ".next/server/app/api/v1/[...trpc]/route.js",
+  ".next/server/app/api/trpc/[trpc]/route.js",
+];
+const entries = process.argv.includes("--built")
+  ? BUILT_ENTRIES.map((path) => [path, resolve(path)])
+  : SERVER_EXTERNALS.map((name) => [name, require.resolve(name)]);
 
 let failed = false;
-for (const name of SERVER_EXTERNALS) {
-  const entry = require.resolve(name);
+for (const [name, entry] of entries) {
   const result = spawnSync(
     process.execPath,
     [
@@ -34,7 +44,7 @@ for (const name of SERVER_EXTERNALS) {
   }
   failed = true;
   console.error(
-    `[check-server-externals] ${name} needs require(esm), which Vercel functions do not provide:\n${result.stderr}`,
+    `[check-server-externals] ${name} failed under Vercel's CommonJS loader:\n${result.stderr}`,
   );
 }
 
