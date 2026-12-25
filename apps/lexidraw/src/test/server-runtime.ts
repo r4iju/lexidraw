@@ -46,6 +46,7 @@ export async function installServerRuntime(): Promise<
     updateTag: () => {},
     cacheTag: () => {},
     cacheLife: () => {},
+    unstable_cache: (make: unknown) => make,
   }));
   const installed = (globalThis as { db?: LibSQLDatabase<typeof schema> }).db;
   if (installed) return installed;

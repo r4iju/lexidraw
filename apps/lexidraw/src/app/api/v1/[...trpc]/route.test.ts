@@ -30,6 +30,7 @@ mock.module("next/cache", () => ({
   cacheTag: () => {},
   revalidatePath: () => {},
   updateTag: () => {},
+  unstable_cache: (make: unknown) => make,
 }));
 
 // After the runtime and the stub, so the route's imports find the test
