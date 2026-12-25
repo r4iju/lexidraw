@@ -50,7 +50,7 @@ function ipBucket(ip: string) {
   return `${prefix.join(":")}::/64`;
 }
 
-function attemptKey(limit: SignInLimit, value: string) {
+function attemptKey(limit: SignInLimit | "signUp", value: string) {
   return createHash("sha256").update(`${limit}:${value}`).digest("hex");
 }
 
@@ -171,6 +171,27 @@ export async function withSignInLimit<T>(
     }
   }
   return user;
+}
+
+/** Sign-ups one client may try in a window. */
+const MAX_SIGN_UPS = 10;
+
+/**
+ * Counts a sign-up against its client and answers whether it may go ahead. An
+ * unknown client, or a store that cannot count, may.
+ */
+export async function maySignUp(ip: string | null) {
+  if (!ip) return true;
+  try {
+    const [row] = await increment(
+      [attemptKey("signUp", ipBucket(ip))],
+      currentWindowStart(),
+    );
+    return !row || row.count <= MAX_SIGN_UPS;
+  } catch (error) {
+    console.error("[Auth] sign-up not counted", { error: errorCode(error) });
+    return true;
+  }
 }
 
 /** Drops the counts of windows that have ended. */

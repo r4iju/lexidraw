@@ -1,5 +1,6 @@
 "use client";
 
+import { TRPCClientError } from "@trpc/client";
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useState } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
@@ -41,11 +42,12 @@ export default function SignUpForm({
     setIsPending(true);
     try {
       await signUp(data);
-    } catch {
-      // A taken email is the refusal a valid form can meet, so it is the one
-      // named.
+    } catch (error) {
       setSubmitError(
-        "We couldn’t create an account with that email. If you already have one, sign in instead.",
+        error instanceof TRPCClientError &&
+          error.data?.code === "TOO_MANY_REQUESTS"
+          ? error.message
+          : "We couldn’t create an account with that email. If you already have one, sign in instead.",
       );
       setIsPending(false);
       return;

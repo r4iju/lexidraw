@@ -6,6 +6,7 @@ import {
   type GenerateClientTokenOptions,
 } from "@vercel/blob/client";
 import env from "@packages/env";
+import { IMAGE } from "~/lib/media-kinds";
 import { findWritableEntity } from "~/server/entities/readable";
 import { thumbnailPathname } from "~/server/entities/thumbnail";
 
@@ -68,6 +69,7 @@ export const snapshotRouter = createTRPCRouter({
               "image/webp",
               "image/avif",
             ],
+            maximumSizeInBytes: IMAGE.maxBytes,
           } satisfies GenerateClientTokenOptions);
 
           return { theme, token, pathname };
