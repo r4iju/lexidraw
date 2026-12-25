@@ -273,33 +273,26 @@ export async function POST(req: NextRequest) {
 
     try {
       const page = await (browser as Browser).newPage();
-      await guardRequests(page, check);
+      const vercelBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
+      await guardRequests(page, check, {
+        url,
+        headers: {
+          ...(body?.cookiesHeader ? { cookie: body.cookiesHeader } : {}),
+          ...(vercelBypass
+            ? { "x-vercel-protection-bypass": vercelBypass }
+            : {}),
+        },
+      });
       await page.setUserAgent(
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
       );
-      const vercelBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
-      await page.setExtraHTTPHeaders({
-        "accept-language": "en-US,en;q=0.9",
-        ...(body?.cookiesHeader ? { cookie: body.cookiesHeader } : {}),
-        ...(vercelBypass ? { "x-vercel-protection-bypass": vercelBypass } : {}),
-      });
+      await page.setExtraHTTPHeaders({ "accept-language": "en-US,en;q=0.9" });
       page.on("dialog", async (d) => {
         try {
           await d.dismiss();
         } catch {}
       });
 
-      // Always pass Vercel protection bypass (header already set globally). As a fallback, add query param.
-      const gotoUrl = (() => {
-        try {
-          if (!vercelBypass) return url;
-          const u = new URL(url);
-          u.searchParams.set("x-vercel-protection-bypass", vercelBypass);
-          return u.toString();
-        } catch {
-          return url;
-        }
-      })();
       if (body.theme) {
         await page.emulateMediaFeatures([
           { name: "prefers-color-scheme", value: body.theme },
@@ -308,7 +301,7 @@ export async function POST(req: NextRequest) {
           localStorage.setItem("theme", theme);
         }, body.theme);
       }
-      await page.goto(gotoUrl, { waitUntil, timeout: timeoutMs });
+      await page.goto(url, { waitUntil, timeout: timeoutMs });
       // Hide cursors, presence, and Next.js overlays in the top document
       try {
         const hideCss = `*{cursor:none !important}

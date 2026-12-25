@@ -100,14 +100,14 @@ async function performPageWorkflow(
   waitUntil: WaitUntil,
   timeoutMs: number,
 ): Promise<string> {
-  await guardRequests(page, check);
+  await guardRequests(page, check, {
+    url,
+    headers: cookiesHeader ? { cookie: cookiesHeader } : {},
+  });
   await page.setUserAgent(
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
   );
-  await page.setExtraHTTPHeaders({
-    "accept-language": "en-US,en;q=0.9",
-    ...(cookiesHeader ? { cookie: cookiesHeader } : {}),
-  });
+  await page.setExtraHTTPHeaders({ "accept-language": "en-US,en;q=0.9" });
   page.on("dialog", async (d: Dialog) => {
     try {
       await d.dismiss();
