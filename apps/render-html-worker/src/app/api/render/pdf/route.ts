@@ -221,18 +221,22 @@ export async function POST(req: NextRequest) {
 
     try {
       const page = await (browser as Browser).newPage();
-      await guardRequests(page, check);
+      const vercelBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
+      await guardRequests(page, check, {
+        url,
+        headers: {
+          ...(body?.cookiesHeader ? { cookie: body.cookiesHeader } : {}),
+          ...(vercelBypass
+            ? { "x-vercel-protection-bypass": vercelBypass }
+            : {}),
+        },
+      });
       // Responsive media must settle in paper styles before readiness is checked.
       await page.emulateMediaType("print");
       await page.setUserAgent(
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
       );
-      const vercelBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
-      await page.setExtraHTTPHeaders({
-        "accept-language": "en-US,en;q=0.9",
-        ...(body?.cookiesHeader ? { cookie: body.cookiesHeader } : {}),
-        ...(vercelBypass ? { "x-vercel-protection-bypass": vercelBypass } : {}),
-      });
+      await page.setExtraHTTPHeaders({ "accept-language": "en-US,en;q=0.9" });
       page.on("dialog", async (d) => {
         try {
           await d.dismiss();

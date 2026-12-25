@@ -32,12 +32,20 @@ export function renderCheck(
       : publicAddress(url);
 }
 
+/** The site `url` is on, which is the same with and without `www.`. */
+const siteOf = (url: URL) => url.origin.replace("://www.", "://");
+
 /**
  * Lets `page` load only what is at a public http(s) address, or inline in
  * it: every request the page makes, redirects among them, is checked as it
- * is made.
+ * is made. Requests to the site of `own.url` also carry `own.headers`.
  */
-export async function guardRequests(page: Page, check: Check) {
+export async function guardRequests(
+  page: Page,
+  check: Check,
+  own?: { url: string; headers: Record<string, string> },
+) {
+  const site = own && siteOf(new URL(own.url));
   await page.setRequestInterception(true);
   page.on("request", async (request: HTTPRequest) => {
     const src = request.url();
@@ -47,6 +55,11 @@ export async function guardRequests(page: Page, check: Check) {
       src.startsWith("blob:") ||
       (url !== undefined &&
         (await check(url).catch(() => undefined)) !== undefined);
-    await (allowed ? request.continue() : request.abort("blockedbyclient"));
+    if (!allowed) return request.abort("blockedbyclient");
+    await request.continue(
+      own && url && siteOf(url) === site
+        ? { headers: { ...request.headers(), ...own.headers } }
+        : undefined,
+    );
   });
 }
