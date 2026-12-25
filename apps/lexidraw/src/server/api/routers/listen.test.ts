@@ -2,8 +2,8 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import * as schema from "@packages/drizzle/drizzle-schema";
 import { EMPTY_CONTENT } from "@packages/lexical-nodes";
-import { PublicAccess } from "@packages/types";
-import { eq } from "drizzle-orm";
+import { AccessLevel, PublicAccess } from "@packages/types";
+import { and, eq } from "drizzle-orm";
 import { installServerRuntime } from "~/test/server-runtime";
 
 const db = await installServerRuntime();
@@ -345,5 +345,50 @@ describe("how far a file's audio is", () => {
       status: "error",
       error: "The voice service refused",
     });
+  });
+});
+
+describe("the parts of an audio file by its id", () => {
+  const AUDIO = "lsn_audio";
+
+  test("go to whoever may read the file it was made from", async () => {
+    const answered = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) =>
+      String(input).endsWith(`/tts/${AUDIO}/manifest.json`)
+        ? Response.json({ segments: [{ index: 0, text: "Numbers." }] })
+        : answered(input)) as typeof fetch;
+    const shared = and(
+      eq(schema.sharedEntities.entityId, DOC),
+      eq(schema.sharedEntities.userId, STRANGER),
+    );
+    try {
+      await db.insert(schema.ttsJobs).values({
+        id: AUDIO,
+        entityId: DOC,
+        userId: OWNER,
+        status: "ready",
+      });
+      const parts = { segments: [{ text: "Numbers." }] };
+      const none = { code: "NOT_FOUND" };
+
+      expect(await callerOf(OWNER).getById({ id: AUDIO })).toMatchObject(parts);
+      await expect(
+        callerOf(STRANGER).getById({ id: AUDIO }),
+      ).rejects.toMatchObject(none);
+
+      await db.insert(schema.sharedEntities).values({
+        id: "lsn_audio_share",
+        entityId: DOC,
+        userId: STRANGER,
+        accessLevel: AccessLevel.READ,
+      });
+      expect(await callerOf(STRANGER).getById({ id: AUDIO })).toMatchObject(
+        parts,
+      );
+    } finally {
+      globalThis.fetch = answered;
+      await db.delete(schema.sharedEntities).where(shared);
+      await db.delete(schema.ttsJobs).where(eq(schema.ttsJobs.id, AUDIO));
+    }
   });
 });
