@@ -41,6 +41,7 @@ import { readableLinkElements } from "~/server/entities/link-elements";
 import { ownTagNames, replaceOwnTags } from "~/server/entities/tags";
 import { refusedAsBadRequest } from "~/server/api/article-extraction";
 import { extractAndSanitizeArticle } from "~/server/extractors/article";
+import { mayPayForArticle } from "~/server/extractors/article-allowance";
 import { readPublicImage } from "~/server/net/public-image";
 import {
   AppUploadType,
@@ -1885,9 +1886,11 @@ export const entityRouter = createTRPCRouter({
         (await cookieFor(ctx.drizzle, ctx.session.user.id, url))?.value ||
         undefined;
 
+      const paid = await mayPayForArticle(ctx.session.user.id);
       let distilled = await extractAndSanitizeArticle({
         url,
         cookiesHeader,
+        viaProxies: paid,
       }).catch(refusedAsBadRequest);
 
       // Headless fallback when content is too short
@@ -1910,7 +1913,7 @@ export const entityRouter = createTRPCRouter({
         }
       }
       console.log({ headlessEnabled, tooShort, endpoint });
-      if (headlessEnabled && tooShort) {
+      if (headlessEnabled && tooShort && paid) {
         try {
           if (env.NODE_ENV !== "production") {
             console.log("headless:fetch", { endpoint, url });

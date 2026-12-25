@@ -55,6 +55,34 @@ function isHttpUrl(url: string): boolean {
   }
 }
 
+/** The body as text, given up on once it passes `maxBytes` or `signal` ends. */
+async function textWithin(
+  response: Response,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const stop = () => void reader.cancel().catch(() => undefined);
+  signal.addEventListener("abort", stop, { once: true });
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) return text + decoder.decode();
+      size += value.byteLength;
+      if (size > maxBytes) throw new Error("Response too large");
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    signal.removeEventListener("abort", stop);
+    stop();
+  }
+}
+
 function absolutizeUrl(baseUrl: string, maybeRelative: string): string {
   try {
     return new URL(maybeRelative, baseUrl).toString();
@@ -282,12 +310,16 @@ function extractJsonLdArticle(document: Document): {
   return candidates[0] ?? null;
 }
 
+/** Proxy sessions asked for one article, alongside asking it directly. */
+const MAX_PROXY_ATTEMPTS = 5;
+
 export async function extractAndSanitizeArticle({
   url,
   html,
   timeoutMs = 15000,
   maxBytes = 8 * 1024 * 1024, // 8MB
   cookiesHeader,
+  viaProxies = false,
   network = {},
 }: {
   url: string;
@@ -296,6 +328,8 @@ export async function extractAndSanitizeArticle({
   maxBytes?: number;
   /** Optional raw Cookie header string for this host, e.g. "SID=...; HSID=..." */
   cookiesHeader?: string;
+  /** Whether the paid proxies may be asked too; see `mayPayForArticle`. */
+  viaProxies?: boolean;
   /** How hosts are looked up and asked when not through a proxy. */
   network?: { resolve?: Resolve; hop?: Hop };
 }): Promise<DistilledArticle> {
@@ -304,28 +338,27 @@ export async function extractAndSanitizeArticle({
   // replace username and password with *
   const loggableUrl = url.replace(/https?:\/\/[^/]+@/, "https://***@");
 
-  // Build dispatcher attempts: 1 direct + up to 50 Bright Data proxy sessions
-  let attemptDispatchers: Array<{
+  const attemptDispatchers: Array<{
     label: string;
     dispatcher?: ProxyDispatcher;
-  }> = [{ label: "direct", dispatcher: undefined }];
+  }> = [{ label: "direct" }];
   try {
     const proxyUrl = env.BRIGHTDATA_PROXY_URL;
-    if (proxyUrl) {
+    if (proxyUrl && viaProxies && !html) {
       const urls = await getBrightDataProxyUrls({
         proxyUrl,
         country: env.BRIGHTDATA_PROXY_COUNTRY,
         sessionPrefix: env.BRIGHTDATA_PROXY_SESSION_PREFIX ?? "article-distill",
-        limit: Math.max(1, env.BRIGHTDATA_PROXY_SESSION_COUNT ?? 50),
+        limit: Math.min(
+          MAX_PROXY_ATTEMPTS,
+          env.BRIGHTDATA_PROXY_SESSION_COUNT ?? MAX_PROXY_ATTEMPTS,
+        ),
       });
-      const limited = urls.slice(0, 50);
-      attemptDispatchers = [
-        { label: "direct", dispatcher: undefined },
-        ...limited.map((proxyUrl: string) => ({
+      for (const proxyUrl of urls)
+        attemptDispatchers.push({
           label: `proxy:${proxyUrl}`,
           dispatcher: new ProxyAgent(proxyUrl),
-        })),
-      ];
+        });
     }
   } catch (e) {
     devLog(
@@ -346,27 +379,34 @@ export async function extractAndSanitizeArticle({
 
   const runAttempt = async (
     dispatcher: ProxyDispatcher | undefined,
-    externalSignal?: AbortSignal,
+    externalSignal: AbortSignal,
   ): Promise<AttemptResult> => {
-    const performFetch = (
+    /** A page's text, read within `maxBytes` and `forMs`. */
+    const performFetch = async (
       input: string,
-      init: {
-        method?: string;
-        headers?: Record<string, string>;
-        signal?: AbortSignal;
-      } = {},
-    ) => {
-      const headers = new Headers(init.headers);
+      requestHeaders: Record<string, string>,
+      forMs = timeoutMs,
+    ): Promise<{ status: number; ok: boolean; text: string }> => {
+      const headers = new Headers(requestHeaders);
       if (new URL(input).origin !== new URL(url).origin)
         headers.delete("cookie");
-      return fetchPublic(
+      const signal = AbortSignal.any([
+        AbortSignal.timeout(forMs),
+        externalSignal,
+      ]);
+      const response = await fetchPublic(
         input,
-        { ...init, headers },
+        { headers, signal },
         {
           resolve: network.resolve,
           hop: dispatcher ? proxyHop(dispatcher) : network.hop,
         },
       );
+      return {
+        status: response.status,
+        ok: response.ok,
+        text: await textWithin(response, maxBytes, signal),
+      };
     };
 
     const isProxy = Boolean(dispatcher);
@@ -397,33 +437,11 @@ export async function extractAndSanitizeArticle({
       // Probe proxy reachability with a fast 204 endpoint to avoid slow dead proxies
       if (isProxy) {
         try {
-          const probeController = new AbortController();
-          const probeTo = setTimeout(
-            () => probeController.abort(),
-            Math.max(1500, Math.min(4000, Math.floor(timeoutMs / 4))),
-          );
-          if (externalSignal) {
-            if (externalSignal.aborted) probeController.abort();
-            else
-              externalSignal.addEventListener(
-                "abort",
-                () => probeController.abort(),
-                {
-                  once: true,
-                },
-              );
-          }
           const probeRes = await performFetch(
             "https://www.gstatic.com/generate_204",
-            {
-              method: "GET",
-              headers: buildBrowserHeaders(
-                "https://www.gstatic.com/generate_204",
-              ),
-              signal: probeController.signal,
-            },
+            buildBrowserHeaders("https://www.gstatic.com/generate_204"),
+            Math.max(1500, Math.min(4000, Math.floor(timeoutMs / 4))),
           );
-          clearTimeout(probeTo);
           if (!(probeRes.ok || probeRes.status === 204)) {
             throw new Error(`PROXY_PROBE_STATUS_${probeRes.status}`);
           }
@@ -438,33 +456,16 @@ export async function extractAndSanitizeArticle({
         url: loggableUrl,
         withCookies: Boolean(cookiesHeader),
       });
-      const fetchOnce = async (
-        customHeaders: Record<string, string>,
-      ): Promise<{ status: number; text: string }> => {
-        const controller = new AbortController();
-        const to = setTimeout(() => controller.abort(), timeoutMs);
-        if (externalSignal) {
-          if (externalSignal.aborted) controller.abort();
-          else
-            externalSignal.addEventListener("abort", () => controller.abort(), {
-              once: true,
-            });
-        }
+      const fetchOnce = async (customHeaders: Record<string, string>) => {
         const res = await performFetch(url, {
-          method: "GET",
-          headers: {
-            accept:
-              "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-            "accept-language": "en-US,en;q=0.9",
-            ...customHeaders,
-            ...(cookiesHeader ? { cookie: cookiesHeader } : {}),
-          },
-          signal: controller.signal,
+          accept:
+            "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          ...customHeaders,
+          ...(cookiesHeader ? { cookie: cookiesHeader } : {}),
         });
-        clearTimeout(to);
-        const text = await res.text();
-        devLog("fetch:done", { status: res.status, length: text.length });
-        return { status: res.status, text };
+        devLog("fetch:done", { status: res.status, length: res.text.length });
+        return res;
       };
 
       // Primary attempt: browser-like headers if using a proxy; modest UA if direct
@@ -507,29 +508,14 @@ export async function extractAndSanitizeArticle({
                 ?.getAttribute("href");
             if (altHref) {
               const ampUrl = absolutizeUrl(url, altHref);
-              const controller = new AbortController();
-              const to = setTimeout(() => controller.abort(), timeoutMs);
-              if (externalSignal) {
-                if (externalSignal.aborted) controller.abort();
-                else
-                  externalSignal.addEventListener(
-                    "abort",
-                    () => controller.abort(),
-                    { once: true },
-                  );
-              }
               const altRes = await performFetch(ampUrl, {
-                headers: {
-                  "user-agent":
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-                  "accept-language": "en-US,en;q=0.9",
-                  ...(cookiesHeader ? { cookie: cookiesHeader } : {}),
-                },
-                signal: controller.signal,
+                "user-agent":
+                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+                "accept-language": "en-US,en;q=0.9",
+                ...(cookiesHeader ? { cookie: cookiesHeader } : {}),
               });
-              clearTimeout(to);
               if (altRes.ok) {
-                primary = { status: 200, text: await altRes.text() };
+                primary = { ...altRes, status: 200 };
               } else {
                 throw new Error(`AMP_FALLBACK_MISS ${altRes.status}`);
               }
@@ -559,12 +545,6 @@ export async function extractAndSanitizeArticle({
         throw new Error(`Failed to fetch URL (${primary.status})`);
       }
 
-      // Size guard after we have the text: enforce maxBytes by length
-      const encoder = new TextEncoder();
-      const bytes = encoder.encode(primary.text);
-      if (bytes.byteLength > maxBytes) {
-        throw new Error("Response too large");
-      }
       finalHtml = primary.text;
       devLog("fetch:primary_ok", { chars: finalHtml.length });
     }
@@ -621,30 +601,15 @@ export async function extractAndSanitizeArticle({
         devLog("fallback:amp:link", { hasAlt: Boolean(altHref), altHref });
         if (altHref) {
           const ampUrl = absolutizeUrl(url, altHref);
-          const controller = new AbortController();
-          const to = setTimeout(() => controller.abort(), timeoutMs);
-          if (externalSignal) {
-            if (externalSignal.aborted) controller.abort();
-            else
-              externalSignal.addEventListener(
-                "abort",
-                () => controller.abort(),
-                { once: true },
-              );
-          }
           const altRes = await performFetch(ampUrl, {
-            headers: {
-              "user-agent":
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-              "accept-language": "en-US,en;q=0.9",
-              ...(cookiesHeader ? { cookie: cookiesHeader } : {}),
-            },
-            signal: controller.signal,
+            "user-agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+            "accept-language": "en-US,en;q=0.9",
+            ...(cookiesHeader ? { cookie: cookiesHeader } : {}),
           });
-          clearTimeout(to);
           devLog("fallback:amp:response", { status: altRes.status });
           if (altRes.ok) {
-            const altHtml = await altRes.text();
+            const altHtml = altRes.text;
             const altDoc = parseArticleDocument(altHtml, ampUrl);
             const altReader = new Readability(altDoc);
             const altArticle = altReader.parse();
@@ -731,30 +696,15 @@ export async function extractAndSanitizeArticle({
           canonicalUrl,
         });
         if (canonicalUrl && canonicalUrl !== url) {
-          const controller = new AbortController();
-          const to = setTimeout(() => controller.abort(), timeoutMs);
-          if (externalSignal) {
-            if (externalSignal.aborted) controller.abort();
-            else
-              externalSignal.addEventListener(
-                "abort",
-                () => controller.abort(),
-                { once: true },
-              );
-          }
           const canRes = await performFetch(canonicalUrl, {
-            headers: {
-              "user-agent":
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-              "accept-language": "en-US,en;q=0.9",
-              ...(cookiesHeader ? { cookie: cookiesHeader } : {}),
-            },
-            signal: controller.signal,
+            "user-agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+            "accept-language": "en-US,en;q=0.9",
+            ...(cookiesHeader ? { cookie: cookiesHeader } : {}),
           });
-          clearTimeout(to);
           devLog("fallback:canonical:response", { status: canRes.status });
           if (canRes.ok) {
-            const canHtml = await canRes.text();
+            const canHtml = canRes.text;
             const canDoc = parseArticleDocument(canHtml, canonicalUrl);
             const canReader = new Readability(canDoc);
             const canArticle = canReader.parse();
@@ -869,33 +819,18 @@ export async function extractAndSanitizeArticle({
               devLog("fallback:iframe:skip_cross_origin", { src: abs });
               continue; // avoid fetching arbitrary third-party frames
             }
-            const controller = new AbortController();
-            const to = setTimeout(() => controller.abort(), timeoutMs);
-            if (externalSignal) {
-              if (externalSignal.aborted) controller.abort();
-              else
-                externalSignal.addEventListener(
-                  "abort",
-                  () => controller.abort(),
-                  { once: true },
-                );
-            }
             const frRes = await performFetch(abs, {
-              headers: {
-                "user-agent":
-                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-                "accept-language": "en-US,en;q=0.9",
-                ...(cookiesHeader ? { cookie: cookiesHeader } : {}),
-              },
-              signal: controller.signal,
+              "user-agent":
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+              "accept-language": "en-US,en;q=0.9",
+              ...(cookiesHeader ? { cookie: cookiesHeader } : {}),
             });
-            clearTimeout(to);
             devLog("fallback:iframe:response", {
               status: frRes.status,
               url: abs,
             });
             if (!frRes.ok) continue;
-            const frHtml = await frRes.text();
+            const frHtml = frRes.text;
             const frDoc = parseArticleDocument(frHtml, abs);
             const frReader = new Readability(frDoc);
             const frArticle = frReader.parse();
@@ -1002,31 +937,21 @@ export async function extractAndSanitizeArticle({
     };
   };
 
-  // Try direct + randomized proxies with concurrency until quality threshold is met
-  const CONCURRENCY = 10;
-  const total = attemptDispatchers.length;
+  // All at once, until one reads the article well enough.
   const abortAll = new AbortController();
-  let nextIndex = 0;
-  let inFlight = 0;
   let resolved: DistilledArticle | null = null;
 
-  const launchNext = async (): Promise<void> => {
-    if (resolved) return;
-    if (nextIndex >= total) return;
-    const current = nextIndex++;
-    const { label, dispatcher } = attemptDispatchers[current] as {
-      label: string;
-      dispatcher?: ProxyDispatcher;
-    };
+  const attempt = async ({
+    label,
+    dispatcher,
+  }: (typeof attemptDispatchers)[number]): Promise<void> => {
     const loggableLabel = label.replace(/https?:\/\/[^/]+@/, "https://***@");
-    inFlight += 1;
     try {
       devLog("attempt", { transport: loggableLabel });
-      const { distilled, qualityWords, qualityChars } = (await runAttempt(
+      const { distilled, qualityWords, qualityChars } = await runAttempt(
         dispatcher,
         abortAll.signal,
-      )) as AttemptResult;
-      const isGood = (qualityWords ?? 0) >= 50 && (qualityChars ?? 0) >= 200;
+      );
       if (
         !best ||
         qualityWords > best.qualityWords ||
@@ -1034,10 +959,9 @@ export async function extractAndSanitizeArticle({
       ) {
         best = { distilled, qualityWords, qualityChars };
       }
-      if (isGood && !resolved) {
+      if (qualityWords >= 50 && qualityChars >= 200 && !resolved) {
         resolved = distilled;
         abortAll.abort();
-        return;
       }
     } catch (e) {
       lastError = e;
@@ -1046,23 +970,15 @@ export async function extractAndSanitizeArticle({
         transport: loggableLabel,
         error: e instanceof Error ? e.message : String(e),
       });
-    } finally {
-      inFlight -= 1;
-      // Launch another if there are remaining
-      if (!resolved && nextIndex < total) void launchNext();
     }
   };
 
-  // Prime the pool
-  const starters = Math.min(CONCURRENCY, total);
-  for (let i = 0; i < starters; i++) {
-    void launchNext();
-  }
-  // Await completion: spin until resolved or all attempts finished
-  while (!resolved && (inFlight > 0 || nextIndex < total)) {
-    // 25ms tick; lightweight without introducing extra deps
-    await new Promise((r) => setTimeout(r, 25));
-  }
+  await Promise.race([
+    Promise.all(attemptDispatchers.map(attempt)),
+    new Promise((done) =>
+      abortAll.signal.addEventListener("abort", done, { once: true }),
+    ),
+  ]);
 
   if (resolved) return resolved;
 

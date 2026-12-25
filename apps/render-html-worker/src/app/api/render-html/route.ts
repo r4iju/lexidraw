@@ -74,7 +74,10 @@ function normalizeUrl(url: string): string {
   return protocol + urlWithoutProtocol;
 }
 
-function getBrightDataProxyPool(limit: number) {
+/** Proxied browsers one page may take, run together. */
+const MAX_PROXY_ATTEMPTS = 3;
+
+function getBrightDataProxyPool() {
   const proxyUrl = process.env.BRIGHTDATA_PROXY_URL;
   if (!proxyUrl) return null;
 
@@ -87,8 +90,10 @@ function getBrightDataProxyPool(limit: number) {
     proxyUrl,
     country: process.env.BRIGHTDATA_PROXY_COUNTRY,
     sessionPrefix: process.env.BRIGHTDATA_PROXY_SESSION_PREFIX ?? "render-html",
-    limit:
-      Number.isFinite(sessionCount) && sessionCount > 0 ? sessionCount : limit,
+    limit: Math.min(
+      MAX_PROXY_ATTEMPTS,
+      sessionCount > 0 ? sessionCount : MAX_PROXY_ATTEMPTS,
+    ),
   } as const;
 }
 
@@ -303,80 +308,57 @@ export async function POST(req: NextRequest) {
       );
       return NextResponse.json({ html });
     } catch (e) {
-      // 2) Proxy pool fallback with concurrency
+      // 2) Proxies, all at once
       console.error("render-html:direct_error", e);
       try {
         await browser?.close();
       } catch {}
 
-      const proxyPool = getBrightDataProxyPool(50);
+      const proxyPool = getBrightDataProxyPool();
       if (!proxyPool)
         return new NextResponse("Bright Data proxy config missing", {
           status: 500,
         });
 
-      const urls = (await getBrightDataProxyUrls(proxyPool)).slice(0, 50);
-      const isProdVercel =
-        process.env.VERCEL === "1" && process.env.NODE_ENV === "production";
-      const CONCURRENCY = isProdVercel ? 3 : 10;
-      let idx = 0;
-      let inFlight = 0;
-      let resolvedHtml: string | null = null;
+      const throughProxy = async (proxyUrl: string): Promise<string> => {
+        const u = new URL(proxyUrl);
+        const proxyServer = `${u.protocol}//${u.hostname}${u.port ? `:${u.port}` : ""}`;
+        const username = decodeURIComponent(u.username);
+        const password = decodeURIComponent(u.password);
 
-      const runOne = async (): Promise<void> => {
-        if (resolvedHtml) return;
-        const myIdx = idx++;
-        if (myIdx >= urls.length) return;
-        const proxyUrl = urls[myIdx];
-        inFlight += 1;
+        const browserLocal = await launchBrowser({
+          viewport: { width: 1200, height: 900, deviceScaleFactor: 1 },
+          // Bright Data looks hosts up and connects from its own network,
+          // where nothing of this one is reachable.
+          args: [
+            `--proxy-server=${proxyServer}`,
+            "--proxy-bypass-list=<-loopback>",
+          ],
+        });
+
         try {
-          const u = new URL(proxyUrl);
-          const proxyServer = `${u.protocol}//${u.hostname}${u.port ? `:${u.port}` : ""}`;
-          const username = decodeURIComponent(u.username);
-          const password = decodeURIComponent(u.password);
-
-          const browserLocal = await launchBrowser({
-            viewport: { width: 1200, height: 900, deviceScaleFactor: 1 },
-            // Bright Data looks hosts up and connects from its own network,
-            // where nothing of this one is reachable.
-            args: [
-              `--proxy-server=${proxyServer}`,
-              "--proxy-bypass-list=<-loopback>",
-            ],
-          });
-
-          try {
-            const page = await browserLocal.newPage();
-            if (username && password)
-              await page.authenticate({ username, password });
-            const html = await performPageWorkflow(
-              page,
-              check,
-              url,
-              body?.cookiesHeader,
-              waitUntil,
-              timeoutMs,
-            );
-            if (!resolvedHtml) resolvedHtml = html;
-          } finally {
-            try {
-              await browserLocal.close();
-            } catch {}
-          }
-        } catch (_e) {
-          // ignore and let others continue
+          const page = await browserLocal.newPage();
+          if (username && password)
+            await page.authenticate({ username, password });
+          return await performPageWorkflow(
+            page,
+            check,
+            url,
+            body?.cookiesHeader,
+            waitUntil,
+            timeoutMs,
+          );
         } finally {
-          inFlight -= 1;
-          if (!resolvedHtml && idx < urls.length) void runOne();
+          try {
+            await browserLocal.close();
+          } catch {}
         }
       };
 
-      const starters = Math.min(CONCURRENCY, urls.length);
-      for (let i = 0; i < starters; i++) void runOne();
-      while (!resolvedHtml && (inFlight > 0 || idx < urls.length)) {
-        await new Promise((r) => setTimeout(r, 20));
-      }
-      if (resolvedHtml) return NextResponse.json({ html: resolvedHtml });
+      const html = await Promise.any(
+        (await getBrightDataProxyUrls(proxyPool)).map(throughProxy),
+      ).catch(() => null);
+      if (html) return NextResponse.json({ html });
       return new NextResponse("Render failed", { status: 500 });
     } finally {
       try {

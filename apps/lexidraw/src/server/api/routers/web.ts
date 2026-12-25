@@ -5,6 +5,7 @@ import {
   refusedAsBadRequest,
 } from "~/server/api/article-extraction";
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
+import { mayPayForArticle } from "~/server/extractors/article-allowance";
 
 const GoogleSearchInput = z.object({
   query: z.string().min(1),
@@ -39,13 +40,14 @@ export const webRouter = createTRPCRouter({
         maxChars: z.number().int().min(200).max(20000).optional(),
       }),
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       // Prefer the robust extractor already present in the codebase
       const { extractAndSanitizeArticle } = await import(
         "~/server/extractors/article"
       );
       const distilled = await extractAndSanitizeArticle({
         url: input.url,
+        viaProxies: await mayPayForArticle(ctx.session.user.id),
       }).catch(refusedAsBadRequest);
       const text = stripHtmlToText(distilled.contentHtml);
       const content =
