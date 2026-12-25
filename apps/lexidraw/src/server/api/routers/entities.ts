@@ -37,6 +37,7 @@ import {
 } from "@packages/drizzle";
 import type { AppState } from "@excalidraw/excalidraw/types";
 import { v4 as uuidV4 } from "uuid";
+import { readableLinkElements } from "~/server/entities/link-elements";
 import { ownTagNames, replaceOwnTags } from "~/server/entities/tags";
 import { refusedAsBadRequest } from "~/server/api/article-extraction";
 import { extractAndSanitizeArticle } from "~/server/extractors/article";
@@ -843,7 +844,10 @@ export const entityRouter = createTRPCRouter({
         title: entity.title,
         entityType: entity.entityType,
         appState: entity.appState,
-        elements: entity.elements,
+        elements:
+          entity.entityType === "url"
+            ? readableLinkElements(entity.elements)
+            : entity.elements,
         publicAccess: entity.publicAccess,
         shared: anyShare !== undefined,
         accessLevel,
