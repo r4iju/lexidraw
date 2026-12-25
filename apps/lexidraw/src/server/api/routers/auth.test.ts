@@ -132,6 +132,18 @@ describe("sign-up", () => {
         { ...valid, password: "correct-horse-battery-9!" },
         "Add an uppercase letter.",
       ],
+      [
+        { ...valid, email: `${"a".repeat(310)}@example.test` },
+        "Use an email address of at most 320 characters.",
+      ],
+      [
+        { ...valid, name: "a".repeat(201) },
+        "Use at most 200 characters for your name.",
+      ],
+      [
+        { ...valid, password: valid.password + "a".repeat(200) },
+        "Use at most 200 characters.",
+      ],
     ];
     const users = async () => (await db.select().from(schema.users)).length;
     const before = await users();
@@ -143,6 +155,29 @@ describe("sign-up", () => {
     }
 
     expect(await users()).toBe(before);
+  });
+
+  test("one address makes ten attempts in a window, and another is not held back by them", async () => {
+    const from = (ip: string) =>
+      authRouter
+        .createCaller({
+          drizzle: db,
+          schema,
+          session: null,
+          auth: { kind: "session" },
+          headers: new Headers({ "x-forwarded-for": ip }),
+        } as never)
+        .signUp(signUp)
+        .catch((error) => error.code);
+
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, () => from("203.0.113.7")),
+    );
+    expect(answers.filter((code) => code === "CONFLICT")).toHaveLength(10);
+    expect(answers.filter((code) => code === "TOO_MANY_REQUESTS")).toHaveLength(
+      2,
+    );
+    expect(await from("203.0.113.8")).toBe("CONFLICT");
   });
 });
 

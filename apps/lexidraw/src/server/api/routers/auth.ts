@@ -1,3 +1,4 @@
+import { clientIp, maySignUp } from "~/server/auth/sign-in-rate-limit";
 import { PowerPreferenceSchema, powerPreference } from "~/lib/byok/preference";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -101,6 +102,11 @@ export const authRouter = createTRPCRouter({
   signUp: publicProcedure
     .input(signUpInput)
     .mutation(async ({ ctx, input }) => {
+      if (!(await maySignUp(clientIp(ctx.headers))))
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "Too many sign-ups from here. Try again in 15 minutes.",
+        });
       const [registered] = await ctx.drizzle
         .select({ id: schema.users.id })
         .from(schema.users)

@@ -248,9 +248,9 @@ async function signedVideoUpload(
   entityId: string,
   userId: string,
   contentType: (typeof VIDEO.types)[number],
-  size?: number,
+  size: number = VIDEO.maxBytes,
 ) {
-  if (size !== undefined && size > VIDEO.maxBytes)
+  if (size > VIDEO.maxBytes)
     throw new TRPCError({
       code: "PAYLOAD_TOO_LARGE",
       message: `Choose a video no larger than ${VIDEO.max}.`,
@@ -271,7 +271,7 @@ async function signedVideoUpload(
     token: env.BLOB_READ_WRITE_TOKEN,
     pathname,
     allowedContentTypes: [contentType],
-    ...(size === undefined ? {} : { maximumSizeInBytes: size }),
+    maximumSizeInBytes: size,
   });
 
   await db
@@ -1619,6 +1619,7 @@ export const entityRouter = createTRPCRouter({
         token: env.BLOB_READ_WRITE_TOKEN,
         pathname,
         allowedContentTypes: [input.contentType],
+        maximumSizeInBytes: IMAGE.maxBytes,
         addRandomSuffix: false, // we already randomised
       } satisfies GenerateClientTokenOptions);
 
