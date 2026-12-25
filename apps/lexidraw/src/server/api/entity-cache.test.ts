@@ -36,6 +36,7 @@ mock.module("next/cache", () => ({
   cacheTag: () => {},
   revalidatePath: () => {},
   updateTag: () => {},
+  unstable_cache: (make: unknown) => make,
 }));
 
 const {

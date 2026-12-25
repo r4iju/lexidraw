@@ -7,7 +7,6 @@ import {
   deletionConfirmation,
   SettingsSchema,
 } from "~/app/settings/schema";
-import env from "@packages/env";
 import {
   createTRPCRouter,
   protectedProcedure,
@@ -19,6 +18,7 @@ import { and, type drizzle, eq, ne, sql } from "@packages/drizzle";
 import { errorCode } from "~/server/auth/error-code";
 import { hashPassword } from "~/server/auth/password";
 import { deleteAccount } from "~/server/account/delete-account";
+import { iceServersFor } from "~/server/rooms/ice-servers";
 
 /**
  * Lays a settings change over what is stored: a value replaces, null removes
@@ -312,7 +312,7 @@ export const authRouter = createTRPCRouter({
       await deleteAccount(ctx.drizzle, ctx.session.user.id);
       return { id: ctx.session.user.id };
     }),
-  iceServers: publicProcedure.query(() => {
-    return env.ICE_SERVER_CONFIG satisfies RTCIceServer[];
-  }),
+  iceServers: publicProcedure.query(({ ctx }) =>
+    iceServersFor(!!ctx.session?.user),
+  ),
 });
