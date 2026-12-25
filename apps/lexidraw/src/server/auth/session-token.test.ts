@@ -1,6 +1,7 @@
 /// <reference types="bun" />
 import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import * as schema from "@packages/drizzle/drizzle-schema";
+import { eq } from "drizzle-orm";
 import { installServerRuntime } from "~/test/server-runtime";
 
 const db = await installServerRuntime();
@@ -63,6 +64,26 @@ describe("the session after settings are saved", () => {
   test("is left alone by an ordinary read", async () => {
     const token = await sessionToken(db, { token: { ...signedIn } });
     expect(token).toEqual(signedIn);
+  });
+});
+
+describe("the session of an account an admin has deactivated", () => {
+  test("ends, and works again once the account is active", async () => {
+    const id = "stoken_inactive";
+    await db.insert(schema.users).values({
+      id,
+      name: "Bo",
+      email: "bo-stoken@example.test",
+      isActive: 0,
+    });
+    const read = () => sessionToken(db, { token: { ...signedIn, sub: id } });
+    expect(await read()).toBeNull();
+
+    await db
+      .update(schema.users)
+      .set({ isActive: 1 })
+      .where(eq(schema.users.id, id));
+    expect((await read())?.sub).toBe(id);
   });
 });
 

@@ -76,6 +76,20 @@ describe("credentials sign-in", () => {
     expect(await storedPassword("cred_wrong")).toBe(legacy);
   });
 
+  test("a deactivated account is refused its right password", async () => {
+    const email = await seedUser(
+      "cred_inactive",
+      await password.hashPassword(PASSWORD),
+    );
+    expect((await signIn(email, PASSWORD, null))?.id).toBe("cred_inactive");
+    await db
+      .update(schema.users)
+      .set({ isActive: 0 })
+      .where(eq(schema.users.id, "cred_inactive"));
+
+    expect(await signIn(email, PASSWORD, null)).toBeNull();
+  });
+
   test("a current scrypt hash is not rewritten on sign-in", async () => {
     const current = await password.hashPassword(PASSWORD);
     const email = await seedUser("cred_current", current);
