@@ -5,6 +5,7 @@ import {
 } from "~/server/api/article-extraction";
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
 import { extractAndSanitizeArticle } from "~/server/extractors/article";
+import { mayPayForArticle } from "~/server/extractors/article-allowance";
 import { eq, schema } from "@packages/drizzle";
 
 export const articlesRouter = createTRPCRouter({
@@ -55,6 +56,7 @@ export const articlesRouter = createTRPCRouter({
 
       const distilled = await extractAndSanitizeArticle({
         url: input.url,
+        viaProxies: await mayPayForArticle(ctx.session.user.id),
       }).catch(refusedAsBadRequest);
 
       return {

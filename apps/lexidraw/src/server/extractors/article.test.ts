@@ -4,6 +4,20 @@ import type { Resolve } from "@packages/lib/public-address";
 import type { Hop } from "~/server/net/public-fetch";
 
 mock.module("server-only", () => ({}));
+process.env.BRIGHTDATA_PROXY_URL = "http://user:pass@127.0.0.1:9";
+process.env.BRIGHTDATA_PROXY_SESSION_COUNT = "50";
+const lib = { ...(await import("@packages/lib")) };
+let proxies = 0;
+mock.module("@packages/lib", () => ({
+  ...lib,
+  getBrightDataProxyUrls: async (
+    ask: Parameters<typeof lib.getBrightDataProxyUrls>[0],
+  ) => {
+    const urls = await lib.getBrightDataProxyUrls(ask);
+    proxies += urls.length;
+    return urls;
+  },
+}));
 const { extractAndSanitizeArticle, sanitizeArticleContent } = await import(
   "./article"
 );
@@ -136,6 +150,55 @@ describe("distilling a link", () => {
       "https://news.example/post",
       "https://news.example/framed",
     ]);
+  });
+
+  test("asks a few proxies, and only when told to", async () => {
+    const { network } = site({});
+    const read = (viaProxies?: boolean, html?: string) =>
+      extractAndSanitizeArticle({
+        url: "https://news.example/gone",
+        html,
+        viaProxies,
+        network,
+        timeoutMs: 200,
+      }).catch(() => undefined);
+
+    await read();
+    await read(true, LONG);
+    expect(proxies).toBe(0);
+    await read(true);
+    expect(proxies).toBe(5);
+  });
+
+  test("gives up on a page that never ends, by its size and by its time", async () => {
+    const read = async (everyMs: number, limits: object) => {
+      let sent = 0;
+      let closed = false;
+      const hop: Hop = async () =>
+        new Response(
+          new ReadableStream({
+            async pull(body) {
+              await new Promise((next) => setTimeout(next, everyMs));
+              if (++sent > 400) body.close();
+              else body.enqueue(new Uint8Array(1024).fill(97));
+            },
+            cancel() {
+              closed = true;
+            },
+          }),
+        );
+      const reading = extractAndSanitizeArticle({
+        url: "https://news.example/endless",
+        network: { resolve, hop },
+        ...limits,
+      });
+      await expect(reading).rejects.toThrow();
+      expect(closed).toBe(true);
+      return sent;
+    };
+
+    expect(await read(0, { maxBytes: 10 * 1024 })).toBeLessThan(20);
+    expect(await read(10, { timeoutMs: 100 })).toBeLessThan(30);
   });
 
   test("sends a site's cookies to that site alone", async () => {

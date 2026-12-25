@@ -77,7 +77,7 @@ type CounterKeys = ReturnType<typeof counterKeys>;
 const { signInAttempts: table } = schema;
 
 /** Adds one to each key in the window, returning the counts that makes. */
-function increment(keys: string[], windowStart: Date) {
+export function increment(keys: string[], windowStart: Date) {
   return drizzle
     .insert(table)
     .values(keys.map((key) => ({ key, windowStart, count: 1 })))
