@@ -14,8 +14,9 @@ const NO_ACCOUNT_HASH =
 
 /**
  * The user Auth.js credentials sign in as, without the stored hash, or null
- * when they do not match. Blank or malformed credentials are a failed sign-in
- * too, never an error, which Auth.js would report as a configuration fault.
+ * when they do not match or the account is deactivated. Blank or malformed
+ * credentials are a failed sign-in too, never an error, which Auth.js would
+ * report as a configuration fault.
  *
  * The email is matched whatever its case, so accounts stored before emails
  * were normalized still sign in. The spelling typed wins over a case variant,
@@ -53,6 +54,7 @@ async function userForPassword(email: string, typed: string, password: string) {
     return null;
   }
   if (!(await verifyPassword(password, dbUser.password))) return null;
+  if (!dbUser.isActive) return null;
 
   if (needsRehash(dbUser.password)) {
     try {

@@ -13,7 +13,7 @@ type Db = typeof drizzle;
  * with the update is taken: the name, email and settings are the stored ones.
  *
  * A signed token outlives its account, so every read checks the user is still
- * there; null signs the browser out. A database that cannot answer is not an
+ * there and active; null signs the browser out. A database that cannot answer is not an
  * answer, so the token stands, rather than every browser being signed out.
  */
 export async function sessionToken(
@@ -43,7 +43,7 @@ export async function sessionToken(
     });
     return token;
   }
-  if (!stored) return null;
+  if (!stored?.isActive) return null;
   if (trigger !== "update") return token;
   return {
     ...token,
@@ -58,6 +58,12 @@ export async function sessionToken(
 const storedUser = cache((db: Db, userId: string) =>
   db.query.users.findFirst({
     where: eq(schema.users.id, userId),
-    columns: { name: true, email: true, image: true, config: true },
+    columns: {
+      name: true,
+      email: true,
+      image: true,
+      config: true,
+      isActive: true,
+    },
   }),
 );
