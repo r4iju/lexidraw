@@ -17,9 +17,9 @@ let otherServer: ReturnType<typeof Bun.serve>;
 let origin: string;
 
 const note = (list: Asked[], request: Request) => {
-  const { pathname } = new URL(request.url);
+  const { pathname, search } = new URL(request.url);
   list.push({
-    path: pathname,
+    path: pathname + search,
     cookie: request.headers.get("cookie"),
     bypass: request.headers.get("x-vercel-protection-bypass"),
   });

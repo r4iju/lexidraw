@@ -243,19 +243,7 @@ export async function POST(req: NextRequest) {
         } catch {}
       });
 
-      // Add bypass to URL if needed
-      const gotoUrl = (() => {
-        try {
-          if (!vercelBypass) return url;
-          const u = new URL(url);
-          u.searchParams.set("x-vercel-protection-bypass", vercelBypass);
-          return u.toString();
-        } catch {
-          return url;
-        }
-      })();
-
-      await page.goto(gotoUrl, { waitUntil, timeout: timeoutMs });
+      await page.goto(url, { waitUntil, timeout: timeoutMs });
 
       // Hide UI elements that shouldn't be in PDF
       try {

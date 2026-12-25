@@ -293,17 +293,6 @@ export async function POST(req: NextRequest) {
         } catch {}
       });
 
-      // Always pass Vercel protection bypass (header already set above). As a fallback, add query param.
-      const gotoUrl = (() => {
-        try {
-          if (!vercelBypass) return url;
-          const u = new URL(url);
-          u.searchParams.set("x-vercel-protection-bypass", vercelBypass);
-          return u.toString();
-        } catch {
-          return url;
-        }
-      })();
       if (body.theme) {
         await page.emulateMediaFeatures([
           { name: "prefers-color-scheme", value: body.theme },
@@ -312,7 +301,7 @@ export async function POST(req: NextRequest) {
           localStorage.setItem("theme", theme);
         }, body.theme);
       }
-      await page.goto(gotoUrl, { waitUntil, timeout: timeoutMs });
+      await page.goto(url, { waitUntil, timeout: timeoutMs });
       // Hide cursors, presence, and Next.js overlays in the top document
       try {
         const hideCss = `*{cursor:none !important}
