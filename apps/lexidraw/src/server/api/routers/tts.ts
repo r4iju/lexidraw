@@ -6,6 +6,7 @@ import { and, eq, or, isNull, ne, desc, sql } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
 import { listenSettings, servedFormat } from "~/app/settings/schema";
 import { computeDocKey, computeArticleKey } from "~/server/tts/id";
+import { findReadableFacts } from "~/server/entities/readable";
 import { planPathOf } from "~/server/tts/parts";
 import { blobJson } from "~/server/tts/blob-read";
 import { generateDocumentTtsWorkflow } from "~/workflows/document-tts/generate-document-tts-workflow";
@@ -638,10 +639,18 @@ export const ttsRouter = createTRPCRouter({
   getById: protectedProcedure
     .input(z.object({ id: z.string().min(1) }))
     .query(async ({ input, ctx }) => {
-      const userId = ctx.session?.user?.id;
-      if (!userId) {
-        throw new TRPCError({ code: "UNAUTHORIZED" });
-      }
+      const job = await drizzle.query.ttsJobs.findFirst({
+        where: (t) => eq(t.id, input.id),
+        columns: { entityId: true },
+      });
+      if (
+        !job ||
+        !(await findReadableFacts(drizzle, job.entityId, ctx.session.user.id))
+      )
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "TTS manifest not found",
+        });
 
       const manifestUrl = `${env.VERCEL_BLOB_STORAGE_HOST}/tts/${input.id}/manifest.json`;
       const res = await fetch(manifestUrl, { cache: "no-store" });
