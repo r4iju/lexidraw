@@ -1,8 +1,10 @@
 import { drizzle, schema, sql } from "@packages/drizzle";
 import { headers } from "next/headers";
+import { assertAdminOrRedirect } from "~/server/admin";
 import { RequestsChart } from "./_components/requests-chart";
 
 export default async function AdminLlmOverviewPage() {
+  await assertAdminOrRedirect();
   // Access request data first to allow using current time
   await headers();
   const now = Date.now();
