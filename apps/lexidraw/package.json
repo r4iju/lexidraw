@@ -118,7 +118,7 @@
     "react-hook-form": "^7.88.0",
     "react-resizable-panels": "^4.13.2",
     "recharts": "^3.10.1",
-    "sanitize-html": "^2.18.1",
+    "sanitize-html": "^2.18.2",
     "server-only": "^0.0.1",
     "shiki": "^4.4.3",
     "sonner": "^2.0.8",
