@@ -20,5 +20,8 @@ by account id only. Without it, events are still logged and the server log says
 what wasn't sent. The first check that finds it set sends one test message with
 the number of administrators.
 
+A changed webhook takes effect with the next release. The test message is sent
+only once ever, so a later change isn't confirmed by a new one.
+
 The first check ever only records the administrators there are. A message about
 administrators that Slack refuses is tried again by the next check.
