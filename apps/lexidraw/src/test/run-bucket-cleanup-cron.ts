@@ -21,6 +21,9 @@ mock.module("~/app/api/crons/cron-middleware", () => ({
   canRunCron: async () => true,
 }));
 mock.module("@packages/drizzle", () => ({ drizzle: {} }));
+mock.module("~/server/audit/admin-activity", () => ({
+  checkAdministrators: async () => {},
+}));
 mock.module("~/server/auth/sign-in-rate-limit", () => ({
   purgeExpiredSignInAttempts: async () => {},
 }));

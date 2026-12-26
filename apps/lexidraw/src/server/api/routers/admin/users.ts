@@ -3,6 +3,10 @@ import { z } from "zod";
 import { and, desc, eq, inArray, like, sql, type SQL } from "@packages/drizzle";
 import { cookies } from "next/headers";
 import { TRPCError } from "@trpc/server";
+import {
+  checkAdministrators,
+  recordDownload,
+} from "~/server/audit/admin-activity";
 
 export const adminUsersRouter = createTRPCRouter({
   listRoles: adminProcedure.input(z.void()).query(async ({ ctx }) => {
@@ -139,6 +143,7 @@ export const adminUsersRouter = createTRPCRouter({
           data: JSON.stringify({ roleIds: input.roleIds }),
           createdAt: new Date(),
         });
+        await checkAdministrators(ctx.drizzle);
       }
       return { ok: true } as const;
     }),
@@ -254,6 +259,11 @@ export const adminUsersRouter = createTRPCRouter({
       const rows = await withWhere
         .orderBy(desc(ctx.schema.users.createdAt))
         .limit(1000);
+      await recordDownload(ctx.drizzle, {
+        userId: ctx.session.user.id,
+        action: "export_users",
+        records: rows.length,
+      });
       const head = ["id", "name", "email", "isActive", "createdAt"].join(",");
       const body = (rows as unknown as Array<Record<string, unknown>>)
         .map((r) =>
