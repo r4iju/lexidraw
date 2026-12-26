@@ -58,6 +58,7 @@
     "minimatch": "11.0.10",
     "http-cache-semantics": "4.3.0",
     "domutils": "4.1.0",
-    "es-toolkit": "1.53.1"
+    "es-toolkit": "1.53.1",
+    "esbuild": "0.28.2"
   }
 }
