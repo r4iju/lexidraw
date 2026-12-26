@@ -2,6 +2,7 @@ import { generatedImages } from "~/server/pro/image-runtime";
 import { NextResponse } from "next/server";
 import { canRunCron } from "../cron-middleware";
 import { start } from "workflow/api";
+import { checkAdministrators } from "~/server/audit/admin-activity";
 import { errorCode } from "~/server/auth/error-code";
 import { drizzle } from "@packages/drizzle";
 import { purgeExpiredSignInAttempts } from "~/server/auth/sign-in-rate-limit";
@@ -19,6 +20,8 @@ export async function GET() {
   if (!canRun) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  await checkAdministrators(drizzle);
 
   try {
     await purgeExpiredSignInAttempts();

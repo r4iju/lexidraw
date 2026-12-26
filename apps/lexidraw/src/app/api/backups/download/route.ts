@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { auth } from "~/server/auth";
+import { drizzle } from "@packages/drizzle";
 import { isAdmin } from "~/server/admin";
+import { recordDownload } from "~/server/audit/admin-activity";
 import { listBlobsByPrefix, parseBackupKey } from "@packages/lib/blob";
 import { decryptBackupFile } from "~/server/backup/turso-backup";
 import { createReadStream } from "node:fs";
@@ -63,6 +65,11 @@ export async function GET(req: NextRequest) {
     if (!blob) {
       return NextResponse.json({ error: "Backup not found" }, { status: 404 });
     }
+
+    await recordDownload(drizzle, {
+      userId: session.user.id,
+      action: "download_backup",
+    });
 
     // Download the encrypted blob with timeout
     const controller = new AbortController();

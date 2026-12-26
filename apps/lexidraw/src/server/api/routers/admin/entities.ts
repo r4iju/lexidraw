@@ -2,6 +2,7 @@ import { createTRPCRouter, adminProcedure } from "~/server/api/trpc";
 import { z } from "zod";
 import { and, desc, eq, like, sql, type SQL } from "@packages/drizzle";
 import { TRPCError } from "@trpc/server";
+import { recordDownload } from "~/server/audit/admin-activity";
 import { generateUUID } from "~/lib/utils";
 import { v4 as uuidV4 } from "uuid";
 import { start } from "workflow/api";
@@ -235,6 +236,11 @@ export const adminEntitiesRouter = createTRPCRouter({
       const rows = await (where ? base.where(where) : base)
         .orderBy(desc(ctx.schema.entities.createdAt))
         .limit(1000);
+      await recordDownload(ctx.drizzle, {
+        userId: ctx.session.user.id,
+        action: "export_entities",
+        records: rows.length,
+      });
       const head = ["id", "title", "ownerId", "isActive", "createdAt"].join(
         ",",
       );

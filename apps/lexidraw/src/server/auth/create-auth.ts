@@ -6,6 +6,7 @@ import GitHubProvider from "next-auth/providers/github";
 import { DrizzleAdapter } from "@auth/drizzle-adapter";
 import { eq, schema, type drizzle } from "@packages/drizzle";
 import { authorizeCredentials } from "~/server/auth/credentials";
+import { recordSignIn } from "~/server/audit/admin-activity";
 import { clientIp } from "~/server/auth/sign-in-rate-limit";
 import { sessionToken } from "~/server/auth/session-token";
 import env from "@packages/env";
@@ -139,6 +140,7 @@ export function createAuth({ db, github, apple }: AuthDeps) {
     },
     events: {
       signIn: async ({ user, account, profile, isNewUser }) => {
+        if (user.id) await recordSignIn(db, user.id, request?.headers);
         if (!isNewUser || !user.id || !account || !profile) return;
         if (!providerProvedEmail(account.provider, profile)) return;
         await db
