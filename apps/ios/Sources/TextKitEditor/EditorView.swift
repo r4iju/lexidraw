@@ -320,6 +320,10 @@ public final class EditorView: UIScrollView, UITextInput {
     let revision: Int
   }
   private var heldInputTurn: HeldInputTurn?
+  /// How many of the model's typing delays may pass between two swiped words
+  /// of one run. The UI scripts raise it, since a busy simulator can take
+  /// longer over the next gesture than a person does.
+  public static var swipedWordDelays = 2
   private func holdKeyboardInputTurn(_ reason: HeldInputTurn.Reason) {
     guard let token = inputTurnToken, let history = model as? any KeyboardInputHistory,
       history.isInputTurnActive(token), composition == nil,
@@ -359,7 +363,7 @@ public final class EditorView: UIScrollView, UITextInput {
     case .acceptedReplacement: (text == " ", history.inputHistoryDelayMilliseconds)
     // The pause runs from one word's lift to the next's, so it includes the
     // time drawing the next word takes, which a tapped key's doesn't.
-    case .swipedWord: (Self.isSwipedWord(text), 2 * history.inputHistoryDelayMilliseconds)
+    case .swipedWord: (Self.isSwipedWord(text), Self.swipedWordDelays * history.inputHistoryDelayMilliseconds)
     }
     let continues = joins && composition == nil && selected.length == 0
       && modelSelection() == heldInputTurn.selection
