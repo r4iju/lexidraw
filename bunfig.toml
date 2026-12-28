@@ -1,0 +1,4 @@
+[install]
+# Since 1.3.2, Bun hoists workspaces whose bun.lock has no configVersion.
+# Lexidraw's React types only resolve in the isolated layout.
+linker = "isolated"

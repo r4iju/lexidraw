@@ -3478,7 +3478,7 @@ let linkConfigurationScript = ##"""
     exports.percentDecodeBytes = percentEncoding.percentDecodeBytes;
   });
 
-  var import_whatwg_url = __toESM(require_whatwg_url());
+  var import_whatwg_url = __toESM(require_whatwg_url(), 1);
   if (typeof globalThis.URL === "undefined")
     Object.assign(globalThis, { URL: import_whatwg_url.URL });
 
