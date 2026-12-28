@@ -16,9 +16,16 @@ import TextKitEditor
 /// It shows how many hardware key presses the editor passed on unhandled,
 /// for scripts that wait for the simulator to deliver one.
 /// `EDITOR_PREVIEW_ACCESS` opens the app's document screen instead, as a
-/// `DocumentPreview`.
+/// `DocumentPreview`. `EDITOR_SWIPED_WORD_DELAYS` sets how long a pause
+/// between swiped words may be, as `EditorView.swipedWordDelays`.
 @main
 struct HarnessApp: App {
+  init() {
+    if let delays = PreviewScenario.value("EDITOR_SWIPED_WORD_DELAYS").flatMap(Int.init) {
+      EditorView.swipedWordDelays = delays
+    }
+  }
+
   var body: some Scene {
     WindowGroup {
       NavigationStack {

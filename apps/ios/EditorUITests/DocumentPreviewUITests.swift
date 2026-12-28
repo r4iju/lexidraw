@@ -262,6 +262,7 @@ final class DocumentPreviewUITests: XCTestCase {
     editor.tap()
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     if app.buttons["Continue"].exists { app.buttons["Continue"].firstMatch.tap() }
+    useEnglishKeyboard(app)
     for character in "hel" {
       let lower = app.keyboards.keys[String(character)]
       let key = lower.exists ? lower : app.keyboards.keys[String(character).uppercased()]
@@ -284,15 +285,19 @@ final class DocumentPreviewUITests: XCTestCase {
 
   /// Real QuickPath drags. The simulator delivers the first word and its
   /// space as separate calls, then each later word as one `insertText` (#236).
+  /// CI can take over two seconds between two gestures, the pause that ends a
+  /// run, so this allows ten. `swipedWordsUndoAndRedoAsOneRunUpToABoundary`
+  /// checks the pause itself.
   func testRealDocumentSwipedWordsUndoAndRedoTogether() throws {
     let original = LexicalJSON.document([LexicalJSON.paragraph([LexicalJSON.text("Say ")])])
-    let app = open(access: "EDIT", document: original)
+    let app = open(access: "EDIT", document: original, environment: ["EDITOR_SWIPED_WORD_DELAYS": "10"])
     XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 10))
     app.buttons["Edit"].tap()
     let editor = app.textViews.firstMatch
     editor.tap()
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].firstMatch.tap() }
+    useEnglishKeyboard(app)
     func keyCenter(_ name: String) -> CGPoint {
       let lower = app.keyboards.keys[name]
       let key = lower.exists ? lower : app.keyboards.keys[name.uppercased()]
@@ -306,18 +311,20 @@ final class DocumentPreviewUITests: XCTestCase {
         withVelocity: 300, thenHoldForDuration: 0.05)
     }
     swipe(keyCenter("t"), keyCenter("o"))
+    expectation(for: NSPredicate(format: "value MATCHES %@", "Say \\S+\\s*"), evaluatedWith: editor)
+    waitForExpectations(timeout: 3)
     // Accept the keyboard's real correction before capturing the first-word
     // boundary. Otherwise QuickPath can revise "To" to "Too" on the next swipe.
-    let correction = app.descendants(matching: .any).matching(
-      NSPredicate(format: "label ==[c] %@", "Too")).firstMatch
-    XCTAssertTrue(correction.waitForExistence(timeout: 3), "\(app.debugDescription)")
-    XCTAssertTrue(correction.isHittable)
-    correction.tap()
+    // A keyboard that has learned "Too" writes it at once and offers no correction.
+    if (editor.value as? String)?.split(whereSeparator: \.isWhitespace).last != "Too" {
+      let correction = app.descendants(matching: .any).matching(
+        NSPredicate(format: "label ==[c] %@", "Too")).firstMatch
+      XCTAssertTrue(correction.waitForExistence(timeout: 3), "\(app.debugDescription)")
+      XCTAssertTrue(correction.isHittable)
+      correction.tap()
+    }
     let afterFirstWord = try XCTUnwrap(editor.value as? String)
     XCTAssertEqual(afterFirstWord.split(whereSeparator: \.isWhitespace).map(String.init), ["Say", "Too"])
-    // Resolve the real keyboard geometry before the run. Repeated accessibility
-    // lookups between gestures can exceed the editor's two-second swipe window
-    // on CI, turning the intended burst into separate user input turns.
     // Each word spans several keys: a drag between neighbouring keys can
     // reach the editor as one tapped letter rather than a swiped word.
     let u = keyCenter("u"), p = keyCenter("p"), t = keyCenter("t"), o = keyCenter("o")
@@ -479,6 +486,17 @@ final class DocumentPreviewUITests: XCTestCase {
     }
     app.launch()
     return app
+  }
+
+  /// Switches the keyboard shown to English. The simulator also has a Japanese
+  /// one, which can be the one that comes up.
+  private func useEnglishKeyboard(_ app: XCUIApplication) {
+    // Its value names the keyboard a tap switches to.
+    let next = app.buttons["Next keyboard"]
+    guard next.exists, next.value as? String == "English (US)" else { return }
+    next.tap()
+    expectation(for: NSPredicate(format: "value != %@", "English (US)"), evaluatedWith: next)
+    waitForExpectations(timeout: 5)
   }
 
   /// Whether a tap on the editor brings up the keyboard. A read-only editor
