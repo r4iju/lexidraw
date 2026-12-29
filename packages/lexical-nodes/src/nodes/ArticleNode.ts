@@ -72,7 +72,7 @@ const articleDataShape = unionValue([
   }),
 ]);
 
-const { fields: articleFields, json: articleJSON } = storedFields({
+const articleStored = storedFields({
   format: withField(emptyOrStored<ElementFormatType>(), { field: "__format" }),
   type: written,
   version: written,
@@ -80,13 +80,14 @@ const { fields: articleFields, json: articleJSON } = storedFields({
     field: "__data",
   }),
 });
+const articleJSON = articleStored.json;
 
 export type SerializedArticleNode = Spread<
   SchemaJSON<typeof articleJSON>,
   SerializedDecoratorBlockNode
 >;
 
-const articleSchema = nodeSchema<ArticleNode>()(articleFields);
+const articleSchema = nodeSchema<ArticleNode>()(articleStored.fields);
 
 /**
  * Serialization half of the article block; see ImageNode for the split.

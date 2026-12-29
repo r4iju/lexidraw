@@ -45,20 +45,21 @@ const DEFAULT_DECK = {
   currentSlideId: "default-slide-1",
 };
 
-const { fields: slideFields, json: slideJSON } = storedFields({
+const slideStored = storedFields({
   type: written,
   version: written,
   data: withField(rawValueOr<unknown>(DEFAULT_DECK, { nullAsAbsent: true }), {
     field: "__data",
   }),
 });
+const slideJSON = slideStored.json;
 
 export type SerializedSlideDeckNode = Spread<
   SchemaJSON<typeof slideJSON>,
   SerializedLexicalNode
 >;
 
-const slideSchema = nodeSchema<SlideNode>()(slideFields);
+const slideSchema = nodeSchema<SlideNode>()(slideStored.fields);
 
 /**
  * A slide deck saved before slides were removed (#253). Nothing makes one any

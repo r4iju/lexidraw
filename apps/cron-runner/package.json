@@ -6,11 +6,11 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "node dist/index.js",
-    "build": "tsgo -p tsconfig.json",
-    "test:ts": "tsgo --noEmit"
+    "build": "tsc -p tsconfig.json",
+    "test:ts": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^22.20.4",
-    "@typescript/native-preview": "^7.0.0-dev.20260707.2"
+    "typescript": "7.1.2"
   }
 }

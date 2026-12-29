@@ -13,11 +13,12 @@ import { storedFields } from "../stored-fields.js";
  * The element fields a comment or thread marker once copied, stored as they
  * were read: `direction` was never set, so it is always null.
  */
-const { fields: markerFields, json: markerJSON } = storedFields({
+const markerStored = storedFields({
   format: withField(storedValue<number>(), { field: "__format" }),
   indent: withField(storedValue<number>(), { field: "__indent" }),
   direction: withField(enumValue([null]), { field: "__direction" }),
 });
+const markerJSON = markerStored.json;
 
 /**
  * What a comment or thread marker writes beside its own data, and an empty
@@ -28,7 +29,7 @@ export type SerializedMarkerNode = Spread<
   SerializedLexicalNode
 >;
 
-const markerSchema = nodeSchema<MarkerNode>()(markerFields);
+const markerSchema = nodeSchema<MarkerNode>()(markerStored.fields);
 
 /** What the comment and thread markers write beside their own data. */
 export class MarkerNode extends DecoratorNode<unknown> {

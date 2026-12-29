@@ -47,7 +47,7 @@ function $convertYoutubeElement(
   return null;
 }
 
-const { fields: youTubeFields, json: youTubeJSON } = storedFields({
+const youTubeStored = storedFields({
   ...storedBlockFields,
   type: written,
   version: written,
@@ -55,13 +55,14 @@ const { fields: youTubeFields, json: youTubeJSON } = storedFields({
   videoID: withField(storedValue<string>(), { field: "__id" }),
   ...storedSizeFields,
 });
+const youTubeJSON = youTubeStored.json;
 
 export type SerializedYouTubeNode = Spread<
   SchemaJSON<typeof youTubeJSON>,
   SerializedDecoratorBlockNode
 >;
 
-const youTubeSchema = nodeSchema<YouTubeNode>()(youTubeFields);
+const youTubeSchema = nodeSchema<YouTubeNode>()(youTubeStored.fields);
 
 export interface YouTubeNode extends StoredSizeAccessors {}
 

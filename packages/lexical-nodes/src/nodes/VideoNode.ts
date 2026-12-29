@@ -74,7 +74,7 @@ const videoCaptionValue = readInto(
   ),
 );
 
-const { fields: videoFields, json: videoJSON } = storedFields({
+const videoStored = storedFields({
   caption: withAccessors(videoCaptionValue, {
     getter: "getCaptionJSON",
     setter: "setCaptionJSON",
@@ -88,13 +88,14 @@ const { fields: videoFields, json: videoJSON } = storedFields({
   captionsEnabled: withField(falseOrStored, { field: "__captionsEnabled" }),
   $: written,
 });
+const videoJSON = videoStored.json;
 
 export type SerializedVideoNode = Spread<
   SchemaJSON<typeof videoJSON>,
   SerializedLexicalNode
 >;
 
-const videoSchema = nodeSchema<VideoNode>()(videoFields);
+const videoSchema = nodeSchema<VideoNode>()(videoStored.fields);
 
 export interface VideoPayload {
   caption?: LexicalEditor;

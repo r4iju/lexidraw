@@ -23,20 +23,21 @@ import {
 } from "../stored-fields.js";
 import { storedBlockFields } from "./stored-block.js";
 
-const { fields: figmaFields, json: figmaJSON } = storedFields({
+const figmaStored = storedFields({
   ...storedBlockFields,
   type: written,
   version: written,
   $: written,
   documentID: withField(storedValue<string>(), { field: "__id" }),
 });
+const figmaJSON = figmaStored.json;
 
 export type SerializedFigmaNode = Spread<
   SchemaJSON<typeof figmaJSON>,
   SerializedDecoratorBlockNode
 >;
 
-const figmaSchema = nodeSchema<FigmaNode>()(figmaFields);
+const figmaSchema = nodeSchema<FigmaNode>()(figmaStored.fields);
 
 export class FigmaNode extends DecoratorBlockNode {
   declare static importJSON: ImportJSON<FigmaNode>;

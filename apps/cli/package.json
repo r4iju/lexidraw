@@ -8,10 +8,10 @@
     "dev": "bun run src/main.ts",
     "lint": "bun x @biomejs/biome check .",
     "test": "bun test",
-    "test:ts": "tsgo --noEmit"
+    "test:ts": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/bun": "1.3.0",
-    "@typescript/native-preview": "^7.0.0-dev.20260707.2"
+    "typescript": "7.1.2"
   }
 }

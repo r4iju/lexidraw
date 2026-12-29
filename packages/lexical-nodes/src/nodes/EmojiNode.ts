@@ -18,19 +18,20 @@ import {
 } from "../stored-fields.js";
 import { storedTextFields, textOrEmpty } from "./stored-text.js";
 
-const { fields: emojiFields, json: emojiJSON } = storedFields({
+const emojiStored = storedFields({
   ...storedTextFields(textOrEmpty),
   type: written,
   version: written,
   className: withField(storedValue<string>(), { field: "__className" }),
 });
+const emojiJSON = emojiStored.json;
 
 export type SerializedEmojiNode = Spread<
   SchemaJSON<typeof emojiJSON>,
   SerializedTextNode
 >;
 
-const emojiSchema = nodeSchema<EmojiNode>()(emojiFields);
+const emojiSchema = nodeSchema<EmojiNode>()(emojiStored.fields);
 
 export class EmojiNode extends TextNode {
   declare static importJSON: ImportJSON<EmojiNode>;

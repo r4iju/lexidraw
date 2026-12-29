@@ -16,18 +16,19 @@ import {
 } from "../stored-fields.js";
 import { storedTextFields, textOrEmpty } from "./stored-text.js";
 
-const { fields: keywordFields, json: keywordJSON } = storedFields({
+const keywordStored = storedFields({
   ...storedTextFields(textOrEmpty),
   type: written,
   version: written,
 });
+const keywordJSON = keywordStored.json;
 
 export type SerializedKeywordNode = Spread<
   SchemaJSON<typeof keywordJSON>,
   SerializedTextNode
 >;
 
-const keywordSchema = nodeSchema<KeywordNode>()(keywordFields);
+const keywordSchema = nodeSchema<KeywordNode>()(keywordStored.fields);
 
 export class KeywordNode extends TextNode {
   declare static importJSON: ImportJSON<KeywordNode>;

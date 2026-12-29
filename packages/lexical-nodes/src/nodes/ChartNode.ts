@@ -33,7 +33,7 @@ export const CHART_TYPES = [
 
 export type ChartType = (typeof CHART_TYPES)[number];
 
-const { fields: chartFields, json: chartJSON } = storedFields({
+const chartStored = storedFields({
   type: written,
   version: written,
   chartType: withField(rawValueOr<ChartType>("bar"), { field: "__chartType" }),
@@ -43,13 +43,14 @@ const { fields: chartFields, json: chartJSON } = storedFields({
   height: withField(zeroAsInheritSize, { field: "__height" }),
   $: written,
 });
+const chartJSON = chartStored.json;
 
 export type SerializedChartNode = Spread<
   SchemaJSON<typeof chartJSON>,
   SerializedLexicalNode
 >;
 
-const chartSchema = nodeSchema<ChartNode>()(chartFields);
+const chartSchema = nodeSchema<ChartNode>()(chartStored.fields);
 
 export class ChartNode extends DecoratorNode<unknown> {
   declare static importJSON: ImportJSON<ChartNode>;

@@ -39,7 +39,7 @@ const EMPTY_THREAD: Thread = {
   type: "thread",
 };
 
-const { fields: threadFields, json: threadJSON } = storedFields({
+const threadStored = storedFields({
   type: written,
   version: written,
   thread: withField(
@@ -60,13 +60,14 @@ const { fields: threadFields, json: threadJSON } = storedFields({
   direction: written,
   children: written,
 });
+const threadJSON = threadStored.json;
 
 export type SerializedThreadNode = Spread<
   SchemaJSON<typeof threadJSON>,
   SerializedMarkerNode
 >;
 
-const threadSchema = nodeSchema<ThreadNode>()(threadFields);
+const threadSchema = nodeSchema<ThreadNode>()(threadStored.fields);
 
 /**
  * Serialization half of the comment thread marker; see ImageNode for the split.

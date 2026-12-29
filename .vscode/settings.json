@@ -1,6 +1,6 @@
 {
   "editor.formatOnSave": true,
   "editor.defaultFormatter": "biomejs.biome",
-  "typescript.tsdk": "./node_modules/@typescript/native-preview/lib",
+  "typescript.tsdk": "./apps/lexidraw/node_modules/typescript/lib",
   "typescript.experimental.useTsgo": true
 }

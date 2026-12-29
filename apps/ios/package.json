@@ -14,7 +14,7 @@
     "measure:scroll": "scripts/measure-scroll.sh",
     "testflight": "$HOME/.ai/bin/testflight",
     "test:corpus": "bun run build:reference && LEXIDRAW_TOKEN=\"${LEXIDRAW_TOKEN:-$(security find-generic-password -s cli/lexidraw -a prod -w)}\" swift test --filter CorpusTests",
-    "test:ts": "tsgo --noEmit && tsgo --noEmit --project codegen && tsgo --noEmit --project reference/test && tsgo --noEmit --project recording && tsgo --noEmit --project measure && tsgo --noEmit --project generation",
+    "test:ts": "tsc --noEmit && tsc --noEmit --project codegen && tsc --noEmit --project reference/test && tsc --noEmit --project recording && tsc --noEmit --project measure && tsc --noEmit --project generation",
     "lint": "bun x @biomejs/biome check .",
     "record:composition": "TEST_RUNNER_RECORD_COMPOSITION=1 scripts/test-ui.sh -only-testing:EditorUITests/EditorUITests/testJapaneseCompositionSavesWhatTheWebEditorSaves && bun recording/composition.ts",
     "record:drawings": "bun run reference/drawings/record.ts",
@@ -59,13 +59,12 @@
     "@types/postcss-safe-parser": "^5.0.4",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "@typescript/native-preview": "^7.0.0-dev.20260707.2",
     "playwright": "1.62.1",
     "postcss": "^8.5.28",
     "puppeteer": "^25.17.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "typescript": "^7.0.2",
+    "typescript": "7.1.2",
     "whatwg-url": "14.2.0",
     "zod": "^4.6.7"
   }

@@ -38,19 +38,20 @@ function $convertMentionElement(
 
 const mentionStyle = "background-color: rgba(24, 119, 232, 0.2)";
 
-const { fields: mentionFields, json: mentionJSON } = storedFields({
+const mentionStored = storedFields({
   ...storedTextFields(storedValue<string>()),
   type: written,
   version: written,
   mentionName: withField(storedValue<string>(), { field: "__mention" }),
 });
+const mentionJSON = mentionStored.json;
 
 export type SerializedMentionNode = Spread<
   SchemaJSON<typeof mentionJSON>,
   SerializedTextNode
 >;
 
-const mentionSchema = nodeSchema<MentionNode>()(mentionFields);
+const mentionSchema = nodeSchema<MentionNode>()(mentionStored.fields);
 
 export class MentionNode extends TextNode {
   declare static importJSON: ImportJSON<MentionNode>;

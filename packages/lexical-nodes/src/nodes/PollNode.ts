@@ -31,7 +31,7 @@ export type Option = Readonly<{
   votes: string[];
 }>;
 
-const { fields: pollFields, json: pollJSON } = storedFields({
+const pollStored = storedFields({
   options: withField(
     shapedAs(
       arrayValue(
@@ -49,13 +49,14 @@ const { fields: pollFields, json: pollJSON } = storedFields({
   type: written,
   version: written,
 });
+const pollJSON = pollStored.json;
 
 export type SerializedPollNode = Spread<
   SchemaJSON<typeof pollJSON>,
   SerializedLexicalNode
 >;
 
-const pollSchema = nodeSchema<PollNode>()(pollFields);
+const pollSchema = nodeSchema<PollNode>()(pollStored.fields);
 
 export class PollNode extends DecoratorNode<unknown> {
   declare static importJSON: ImportJSON<PollNode>;

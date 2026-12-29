@@ -43,7 +43,7 @@ const STICKY_NOTE_COLORS = [
 
 export type StickyNoteColor = (typeof STICKY_NOTE_COLORS)[number];
 
-const { fields: stickyFields, json: stickyJSON } = storedFields({
+const stickyStored = storedFields({
   caption: withAccessors(nestedEditorValue(createEditor), {
     getter: "getCaptionJSON",
     setter: "setCaptionJSON",
@@ -60,13 +60,14 @@ const { fields: stickyFields, json: stickyJSON } = storedFields({
   xOffset: withField(storedValue<number>(), { field: "__x" }),
   yOffset: withField(storedValue<number>(), { field: "__y" }),
 });
+const stickyJSON = stickyStored.json;
 
 export type SerializedStickyNode = Spread<
   SchemaJSON<typeof stickyJSON>,
   SerializedLexicalNode
 >;
 
-const stickySchema = nodeSchema<StickyNode>()(stickyFields);
+const stickySchema = nodeSchema<StickyNode>()(stickyStored.fields);
 
 export class StickyNode extends DecoratorNode<unknown> {
   declare static importJSON: ImportJSON<StickyNode>;
