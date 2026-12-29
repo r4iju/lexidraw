@@ -26,6 +26,15 @@ servers and package scripts through `prun`, never directly on the Mac.
   its own process. The render worker's `test` package script configures Chrome
   for the runner's container.
 
+No checks run in GitHub Actions. Run the ones a change touches before opening
+its PR, and list the results there. For `apps/ios`, on the Mac from that folder:
+
+- `heavy bun run test:ts` and `FUZZ_STEPS=20000 heavy bun run test`.
+- `bun run test:corpus` when document loading or saving changes.
+- `heavy bun run test:ui` for the editor, `test:drawing-ui` for drawings and
+  `test:browser-ui` for the library, search and read aloud. The last one uses
+  an iPad; set `BROWSER_UI_DEVICE` to an iPhone device type for the phone tests.
+
 Known gaps (2026-10-26):
 
 - `apps/ios` stays on the Mac: its `test` and UI scripts need Xcode, `swift`
