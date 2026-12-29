@@ -28,15 +28,6 @@ import {
 import { api } from "~/trpc/react";
 import { PopoverClose } from "@radix-ui/react-popover";
 import { X, Play } from "lucide-react";
-import {
-  DndContext,
-  useDraggable,
-  useSensor,
-  useSensors,
-  MouseSensor,
-  TouchSensor,
-  type DragEndEvent,
-} from "@dnd-kit/core";
 import { cn } from "~/lib/utils";
 
 import {
@@ -92,11 +83,6 @@ function ListenPlayerSession({
   open,
 }: Pick<React.ComponentProps<typeof ListenPlayer>, "documentId" | "open">) {
   const [editor] = useLexicalComposerContext();
-  // Drag position is a user event, owned by this open document session.
-  const [position, setPosition] = useState<{ x: number; y: number }>({
-    x: 0,
-    y: 0,
-  });
   const statusQuery = api.tts.getDocumentTtsStatus.useQuery(
     { documentId },
     {
@@ -195,26 +181,6 @@ function ListenPlayerSession({
     [slugifySection],
   );
 
-  // Drag handlers using @dnd-kit
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: { distance: 8 },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 150, tolerance: 5 },
-    }),
-  );
-
-  const handleDragEnd = useCallback((event: DragEndEvent) => {
-    const { delta } = event;
-    if (delta && (delta.x || delta.y)) {
-      setPosition((prev) => ({
-        x: prev.x + delta.x,
-        y: prev.y + delta.y,
-      }));
-    }
-  }, []);
-
   const denied = [statusQuery.error, manifestQuery.error].some(
     (error) =>
       error?.data?.code === "FORBIDDEN" || error?.data?.code === "UNAUTHORIZED",
@@ -255,22 +221,19 @@ function ListenPlayerSession({
   };
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-      <DraggablePopoverContent
-        position={position}
-        documentId={documentId}
-        screen={screen}
-        savedScreen={savedScreen}
-        initialIndex={initialIndex}
-        denied={denied}
-        invalidManifest={invalidManifest}
-        statusError={!!statusQuery.error}
-        manifestError={!!manifestQuery.error}
-        retryStatus={() => void statusQuery.refetch()}
-        retryManifest={() => void manifestQuery.refetch()}
-        making={making}
-      />
-    </DndContext>
+    <ListenPopoverContent
+      documentId={documentId}
+      screen={screen}
+      savedScreen={savedScreen}
+      initialIndex={initialIndex}
+      denied={denied}
+      invalidManifest={invalidManifest}
+      statusError={!!statusQuery.error}
+      manifestError={!!manifestQuery.error}
+      retryStatus={() => void statusQuery.refetch()}
+      retryManifest={() => void manifestQuery.refetch()}
+      making={making}
+    />
   );
 }
 
@@ -304,9 +267,8 @@ function typingOutside(target: EventTarget | null) {
   );
 }
 
-function DraggablePopoverContent({
+function ListenPopoverContent({
   documentId,
-  position,
   screen,
   initialIndex,
   savedScreen,
@@ -319,7 +281,6 @@ function DraggablePopoverContent({
   making,
 }: {
   documentId: string;
-  position: { x: number; y: number };
   screen: AudioScreen;
   savedScreen: SavedAudioScreen;
   initialIndex: () => number;
@@ -332,127 +293,107 @@ function DraggablePopoverContent({
   /** Whether more parts are being made, to follow the ones listed. */
   making: boolean;
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({
-      id: "tts-popover",
-    });
   // What opened the player, which has the focus back when it closes.
   const opener = useRef<HTMLElement | null>(null);
-
-  const finalTransform = transform
-    ? {
-        x: position.x + transform.x,
-        y: position.y + transform.y,
-      }
-    : position;
+  const heading = useRef<HTMLHeadingElement>(null);
 
   return (
-    <div
-      ref={setNodeRef}
-      style={{
-        transform: `translate(${finalTransform.x}px, ${finalTransform.y}px)`,
+    <PopoverContent
+      // The page stays usable while it plays, so a sheet has no scrim.
+      className="w-[min(92vw,24rem)] px-4 pt-0 max-h-[70vh] overflow-y-auto overflow-x-hidden gap-4 max-sm:shadow-(--elevation-modal)"
+      side="bottom"
+      align="end"
+      sideOffset={8}
+      data-listen-player
+      onOpenAutoFocus={(e) => {
+        opener.current = openerOf(document.activeElement);
+        // Rather than the close button, which comes first.
+        e.preventDefault();
+        heading.current?.focus();
+      }}
+      onEscapeKeyDown={(e) => {
+        // Escape while writing is the editor's, and the audio plays on.
+        if (typingOutside(e.target)) e.preventDefault();
+      }}
+      onCloseAutoFocus={(e) => {
+        e.preventDefault();
+        const back = opener.current;
+        opener.current = null;
+        if (back?.isConnected && !back.closest("[inert]")) back.focus();
+      }}
+      onInteractOutside={(e) => {
+        // Prevent closing on outside click
+        e.preventDefault();
       }}
     >
-      <PopoverContent
-        // The page stays usable while it plays, so a sheet has no scrim.
-        className="w-[min(92vw,24rem)] px-4 pt-0 max-h-[70vh] overflow-y-auto overflow-x-hidden gap-4 max-sm:shadow-(--elevation-modal)"
-        side="bottom"
-        align="end"
-        sideOffset={8}
-        data-listen-player
-        onOpenAutoFocus={() => {
-          opener.current = openerOf(document.activeElement);
-        }}
-        onEscapeKeyDown={(e) => {
-          // Escape while writing is the editor's, and the audio plays on.
-          if (typingOutside(e.target)) e.preventDefault();
-        }}
-        onCloseAutoFocus={(e) => {
-          e.preventDefault();
-          const back = opener.current;
-          opener.current = null;
-          if (back?.isConnected && !back.closest("[inert]")) back.focus();
-        }}
-        onInteractOutside={(e) => {
-          // Prevent closing on outside click
-          e.preventDefault();
-        }}
-      >
-        <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between bg-popover px-4 pt-3 pb-2">
-          <h3
-            {...attributes}
-            {...listeners}
-            className={`text-base font-semibold leading-none select-none ${
-              isDragging ? "cursor-grabbing" : "cursor-move"
-            }`}
-          >
-            Listen
-          </h3>
-          <PopoverClose asChild>
-            <Button variant="ghost" size="icon" className="-mr-2">
-              <X className="h-4 w-4" />
-              <span className="sr-only">Close player</span>
+      <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between bg-popover px-4 pt-3 pb-2">
+        <h3
+          ref={heading}
+          tabIndex={-1}
+          className="text-base font-semibold leading-none"
+        >
+          Listen
+        </h3>
+        <PopoverClose asChild>
+          <Button variant="ghost" size="icon" className="-mr-2">
+            <X className="h-4 w-4" />
+            <span className="sr-only">Close player</span>
+          </Button>
+        </PopoverClose>
+      </div>
+      <div className="space-y-1 text-sm empty:hidden">
+        {screen.kind === "loading" && <p role="status">Loading audio…</p>}
+        {invalidManifest && (
+          <p role="alert">
+            Audio segments could not be read safely.{" "}
+            <Button
+              variant="link"
+              className="h-auto p-0"
+              onClick={retryManifest}
+            >
+              Retry audio segments
             </Button>
-          </PopoverClose>
-        </div>
-        <div className="space-y-1 text-sm empty:hidden">
-          {screen.kind === "loading" && <p role="status">Loading audio…</p>}
-          {invalidManifest && (
-            <p role="alert">
-              Audio segments could not be read safely.{" "}
-              <Button
-                variant="link"
-                className="h-auto p-0"
-                onClick={retryManifest}
-              >
-                Retry audio segments
-              </Button>
-            </p>
-          )}
-          {denied && <p role="alert">Audio access could not be confirmed.</p>}
-          {statusError && (
-            <p role="alert">
-              Audio status could not be refreshed.{" "}
-              <Button
-                variant="link"
-                className="h-auto p-0"
-                onClick={retryStatus}
-              >
-                Retry audio status
-              </Button>
-            </p>
-          )}
-          {manifestError && (
-            <p role="alert">
-              Audio segments could not be refreshed.{" "}
-              <Button
-                variant="link"
-                className="h-auto p-0"
-                onClick={retryManifest}
-              >
-                Retry audio segments
-              </Button>
-            </p>
-          )}
-          {screen.kind === "playable" && screen.stale && (
-            <p role="status" className="text-muted-foreground">
-              Cached audio may be stale.
-            </p>
-          )}
-        </div>
-        <SavedRecordingPlayback documentId={documentId} screen={savedScreen} />
-        {screen.kind === "playable" && (
-          <RecordingPlayback
-            key={screen.segments[0]?.audioUrl ?? "recording"}
-            segments={screen.segments}
-            initialIndex={initialIndex}
-            making={making}
-          />
+          </p>
         )}
-        <ProNarrationPanel documentId={documentId} />
-        <DeviceNarrationPanel documentId={documentId} />
-      </PopoverContent>
-    </div>
+        {denied && <p role="alert">Audio access could not be confirmed.</p>}
+        {statusError && (
+          <p role="alert">
+            Audio status could not be refreshed.{" "}
+            <Button variant="link" className="h-auto p-0" onClick={retryStatus}>
+              Retry audio status
+            </Button>
+          </p>
+        )}
+        {manifestError && (
+          <p role="alert">
+            Audio segments could not be refreshed.{" "}
+            <Button
+              variant="link"
+              className="h-auto p-0"
+              onClick={retryManifest}
+            >
+              Retry audio segments
+            </Button>
+          </p>
+        )}
+        {screen.kind === "playable" && screen.stale && (
+          <p role="status" className="text-muted-foreground">
+            Cached audio may be stale.
+          </p>
+        )}
+      </div>
+      <SavedRecordingPlayback documentId={documentId} screen={savedScreen} />
+      {screen.kind === "playable" && (
+        <RecordingPlayback
+          key={screen.segments[0]?.audioUrl ?? "recording"}
+          segments={screen.segments}
+          initialIndex={initialIndex}
+          making={making}
+        />
+      )}
+      <ProNarrationPanel documentId={documentId} />
+      <DeviceNarrationPanel documentId={documentId} />
+    </PopoverContent>
   );
 }
 

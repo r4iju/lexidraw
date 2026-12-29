@@ -5,7 +5,8 @@ import { act, type ComponentProps } from "react";
 import { installDom, render } from "~/test/dom";
 import type { Entity } from "./entity-card-utils";
 
-installDom();
+// Dragging listens with an abort signal, and jsdom takes only its own.
+installDom("https://app.test/", ["AbortController", "AbortSignal"]);
 mock.module("next/navigation", () => ({
   usePathname: () => "/dashboard",
   useRouter: () => ({ push() {}, replace() {}, refresh() {} }),

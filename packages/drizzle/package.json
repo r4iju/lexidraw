@@ -35,7 +35,6 @@
   "devDependencies": {
     "@packages/types": "workspace:*",
     "@types/node": "^22.20.4",
-    "dotenv-cli": "latest",
     "drizzle-kit": "^0.31.11",
     "@lexical/headless": "^0.51.0",
     "lexical": "^0.51.0",
