@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type ComponentProps,
   lazy,
   type ReactNode,
   type RefObject,
@@ -525,332 +526,326 @@ function EditorHandler({
       <EditorRegistryProvider>
         <ToolbarContext>
           <LLMProvider initialConfig={initialLlmConfig} documentId={entity.id}>
-            <ImageGenerationProvider entityId={entity.id} signedIn={signedIn}>
-              <LexicalImageGenerationProvider persist={persistImage}>
-                <ImageProvider>
-                  <LexicalImageProvider>
-                    <CommentPluginProvider>
-                      <DocumentFontsPlugin lang={detectedLanguage} />
-                      <TextLanguagePlugin lang={detectedLanguage} />
-                      <EditabilityPlugin editable={editing} />
-                      {!onScreen && <RenderReadyPlugin />}
-                      <ListenWhenSignedIn signedIn={signedIn}>
-                        {/* The page itself scrolls: see globals.css. */}
-                        <div
-                          data-scroll-root="page"
-                          className={cn(
-                            "page-frame flex min-h-dvh flex-col overflow-x-clip pb-[calc(env(safe-area-inset-bottom)+var(--bottom-bar-height,0px))]",
-                            // The reading pill floats over the page's end.
-                            readingOnScreen &&
-                              "pb-[calc(env(safe-area-inset-bottom)+5rem)]",
-                          )}
-                        >
-                          {onScreen && (
-                            <div
-                              ref={toolbarRef}
-                              className={cn(
-                                "ui-toolbar sticky top-0 left-0 z-10 w-full shrink-0 bg-card pt-[env(safe-area-inset-top)] transition-transform duration-moderate motion-reduce:transition-none print:hidden",
-                                barScrolledAway && "-translate-y-full",
-                              )}
-                              data-component-name="Toolbar"
-                            >
-                              {frame && (
-                                <EntityAppBar
-                                  frame={frame}
-                                  entity={entity}
-                                  canRename={canEdit}
-                                  compactOnPhone
-                                  actions={
-                                    <>
-                                      {isEditable &&
-                                        autocomplete &&
-                                        signedIn && (
-                                          <AutocompletePlugin
-                                            title={entity.title}
-                                          />
-                                        )}
-                                      {frame.isOwner && (
-                                        <ShareButton
-                                          onClick={() => setSharing(true)}
-                                          className="h-9 gap-1.5 px-2.5 max-sm:hidden"
-                                        />
-                                      )}
-                                      <SidebarToggle
-                                        label="Comments"
-                                        Icon={MessageSquareTextIcon}
-                                        on={activeSidebar === "comments"}
-                                        onClick={() =>
-                                          toggleSidebar("comments")
-                                        }
+            <ImageGenerationOnScreen
+              onScreen={onScreen}
+              entityId={entity.id}
+              signedIn={signedIn}
+              persist={persistImage}
+            >
+              <ImageProvider>
+                <LexicalImageProvider>
+                  <CommentPluginProvider>
+                    <DocumentFontsPlugin lang={detectedLanguage} />
+                    <TextLanguagePlugin lang={detectedLanguage} />
+                    <EditabilityPlugin editable={editing} />
+                    {!onScreen && <RenderReadyPlugin />}
+                    <ListenWhenSignedIn signedIn={signedIn}>
+                      {/* The page itself scrolls: see globals.css. */}
+                      <div
+                        data-scroll-root="page"
+                        className={cn(
+                          "page-frame flex min-h-dvh flex-col overflow-x-clip pb-[calc(env(safe-area-inset-bottom)+var(--bottom-bar-height,0px))]",
+                          // The reading pill floats over the page's end.
+                          readingOnScreen &&
+                            "pb-[calc(env(safe-area-inset-bottom)+5rem)]",
+                        )}
+                      >
+                        {onScreen && (
+                          <div
+                            ref={toolbarRef}
+                            className={cn(
+                              "ui-toolbar sticky top-0 left-0 z-10 w-full shrink-0 bg-card pt-[env(safe-area-inset-top)] transition-transform duration-moderate motion-reduce:transition-none print:hidden",
+                              barScrolledAway && "-translate-y-full",
+                            )}
+                            data-component-name="Toolbar"
+                          >
+                            {frame && (
+                              <EntityAppBar
+                                frame={frame}
+                                entity={entity}
+                                canRename={canEdit}
+                                compactOnPhone
+                                actions={
+                                  <>
+                                    {isEditable && autocomplete && signedIn && (
+                                      <AutocompletePlugin
+                                        title={entity.title}
                                       />
-                                      <SidebarToggle
-                                        label="Table of contents"
-                                        Icon={ListTreeIcon}
-                                        on={activeSidebar === "toc"}
-                                        onClick={() => toggleSidebar("toc")}
+                                    )}
+                                    {frame.isOwner && (
+                                      <ShareButton
+                                        onClick={() => setSharing(true)}
+                                        className="h-9 gap-1.5 px-2.5 max-sm:hidden"
                                       />
-                                      {canEdit && (
-                                        <EditReadSwitch
-                                          reading={reading}
-                                          onChange={setReading}
-                                        />
-                                      )}
-                                      <OptionsDropdown
-                                        className="size-9"
-                                        onSave={saveNow}
-                                        onShare={
-                                          frame.isOwner
-                                            ? () => setSharing(true)
-                                            : undefined
-                                        }
-                                        onExportMarkdown={exportMarkdown}
-                                        onImportMarkdown={handleImportMarkdown}
-                                        entity={{
-                                          id: entity.id,
-                                          title: entity.title,
-                                          accessLevel: entity.accessLevel,
-                                        }}
-                                      />
-                                    </>
-                                  }
-                                />
-                              )}
-                              {editing && (
-                                <div
-                                  className={cn(
-                                    // A phone's formatting is in its bottom bar.
-                                    "flex items-center border-b border-border py-1 max-sm:hidden",
-                                    "pl-[max(--spacing(4),env(safe-area-inset-left))] pr-[max(--spacing(4),env(safe-area-inset-right))]",
-                                    "sm:pl-[max(--spacing(6),env(safe-area-inset-left))] sm:pr-[max(--spacing(6),env(safe-area-inset-right))]",
-                                    "lg:pl-[max(--spacing(8),env(safe-area-inset-left))] lg:pr-[max(--spacing(8),env(safe-area-inset-right))]",
-                                  )}
-                                >
-                                  <ShortcutsPlugin
-                                    editor={editor}
-                                    setIsLinkEditMode={setIsLinkEditMode}
-                                  />
-                                  <TooltipProvider>
-                                    <ToolbarPlugin
-                                      setIsLinkEditMode={setIsLinkEditMode}
+                                    )}
+                                    <SidebarToggle
+                                      label="Comments"
+                                      Icon={MessageSquareTextIcon}
+                                      on={activeSidebar === "comments"}
+                                      onClick={() => toggleSidebar("comments")}
                                     />
-                                  </TooltipProvider>
-                                </div>
-                              )}
-                              {frame?.isOwner && (
-                                <ShareDialog
-                                  entity={{
-                                    id: entity.id,
-                                    title: entity.title,
-                                    entityType: entity.entityType,
-                                    publicAccess: entity.publicAccess,
-                                  }}
-                                  open={sharing}
-                                  onOpenChange={setSharing}
-                                />
-                              )}
-                            </div>
-                          )}
-
-                          {/* editor + sidebar container */}
-                          <div className="flex flex-1 items-start bg-background">
-                            {/* editor */}
-                            <div className="min-w-0 flex-1 self-stretch flex flex-col">
-                              <DisableChecklistSpacebarPlugin />
-                              <EmojiPickerPlugin />
-                              <SlashMenuPlugin />
-                              <LayoutPlugin />
-                              {onScreen && <LLMWidget />}
-                              <DocumentEditingPlugin />
-                              <MobileCheckListPlugin />
-                              <MarkdownShortcutPlugin />
-                              <PageBreakPlugin />
-                              <CollapsiblePlugin />
-                              <CalloutPlugin />
-                              <CalloutMenuPlugin />
-                              <PollPlugin />
-                              <CodeHighlightPlugin />
-                              <CodeLineNumbersPlugin />
-                              <AutoEmbedPlugin />
-                              <AutoLinkPlugin />
-                              <HorizontalRulePlugin />
-                              <DocumentTablesPlugin />
-                              {isEditable && <TableCellResizer />}
-                              {isEditable && <ColumnResizer />}
-                              <ImagePlugin />
-                              <InlineImagePlugin />
-                              <VideoPlugin />
-                              <LinkPlugin />
-                              <ClickableLinkPlugin disabled={isEditable} />
-                              <TwitterPlugin />
-                              <YouTubePlugin />
-                              <ExcalidrawPlugin />
-                              <MermaidPlugin />
-                              <ChartPlugin />
-                              <FigmaPlugin />
-                              <EquationsPlugin />
-                              <ArticlePlugin />
-                              <RichTextPlugin
-                                contentEditable={
-                                  <main
-                                    id="main-content"
-                                    tabIndex={-1}
-                                    ref={onRef}
-                                    className="relative document-viewport outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                                  >
-                                    <DocumentHeader
-                                      entityId={entity.id}
-                                      title={entity.title}
-                                      lang={detectedLanguage}
-                                      canRename={onScreen}
-                                      fontFamily={
-                                        documentFont(defaultFontFamily).family
-                                      }
+                                    <SidebarToggle
+                                      label="Table of contents"
+                                      Icon={ListTreeIcon}
+                                      on={activeSidebar === "toc"}
+                                      onClick={() => toggleSidebar("toc")}
                                     />
-                                    {/* The placeholder sits over the first line. */}
-                                    <div
-                                      className={cn(
-                                        "relative",
-                                        // Renderers capture it at once.
-                                        onScreen && "animate-content-in",
-                                      )}
-                                    >
-                                      <ContentEditable
-                                        id={`lexical-content-${entity.id}`}
-                                        aria-label="Document content"
-                                        aria-placeholder={PLACEHOLDER}
-                                        placeholder={(editable) =>
-                                          editable ? (
-                                            <div
-                                              className="document-placeholder"
-                                              style={{
-                                                fontFamily:
-                                                  documentFont(
-                                                    defaultFontFamily,
-                                                  ).family,
-                                              }}
-                                            >
-                                              <div>{PLACEHOLDER}</div>
-                                            </div>
-                                          ) : null
-                                        }
-                                        lang={detectedLanguage}
-                                        style={{
-                                          fontFamily:
-                                            documentFont(defaultFontFamily)
-                                              .family,
-                                        }}
-                                        className="document-content document-typography outline-none"
+                                    {canEdit && (
+                                      <EditReadSwitch
+                                        reading={reading}
+                                        onChange={setReading}
                                       />
-                                    </div>
-                                  </main>
-                                }
-                                ErrorBoundary={LexicalErrorBoundary}
-                              />
-                              <OnChangePlugin
-                                onChange={onChange}
-                                ignoreHistoryMergeTagChange={false}
-                              />
-                              <HistoryPlugin />
-                              {isEditable && <AutoFocusPlugin />}
-                              <CodeActionMenuPlugin />
-                              {isEditable && floatingAnchorElem && (
-                                <>
-                                  <DraggableBlockPlugin
-                                    anchorElem={floatingAnchorElem}
-                                  />
-                                  <FloatingLinkEditorPlugin
-                                    anchorElem={floatingAnchorElem}
-                                    isLinkEditMode={isLinkEditMode}
-                                    setIsLinkEditMode={setIsLinkEditMode}
-                                  />
-                                  <TableActionMenuPlugin
-                                    anchorElem={floatingAnchorElem}
-                                    cellMerge={true}
-                                  />
-                                  <FloatingTextFormatToolbarPlugin
-                                    setIsLinkEditMode={setIsLinkEditMode}
-                                  />
-                                </>
-                              )}
-                              {isEditable && <ContextMenuPlugin />}
-                            </div>
-                            {/* A chat left open by an earlier sign-in, or the tree once the developer flag is off, stays shut. */}
-                            {onScreen &&
-                              activeSidebar &&
-                              (signedIn || activeSidebar !== "llm") &&
-                              (developer || activeSidebar !== "tree") && (
-                                <SidebarWrapper
-                                  key={activeSidebar}
-                                  ref={sidebarRef}
-                                  className="print:hidden"
-                                  onClose={() => {
-                                    setActiveSidebar(null);
-                                  }}
-                                  title={getSidebarTitle(activeSidebar)}
-                                  // Reading tools keep one width; the chat's
-                                  // width is the reader's to choose.
-                                  resizable={activeSidebar === "llm"}
-                                  drawerWidth={
-                                    activeSidebar === "llm" ? 400 : 360
-                                  }
-                                  phoneHeight={
-                                    activeSidebar === "llm" ? "full" : "half"
-                                  }
-                                  initialWidth={
-                                    activeSidebar === "llm"
-                                      ? currentSidebarWidth
-                                      : SIDEBAR_WIDTH
-                                  }
-                                  minWidth={200}
-                                  maxWidth={800}
-                                  onWidthChange={
-                                    activeSidebar === "llm"
-                                      ? setCurrentSidebarWidth
-                                      : undefined
-                                  }
-                                >
-                                  {activeSidebar === "llm" && (
-                                    <Suspense fallback={<SidebarLoading />}>
-                                      <LlmChatPlugin />
-                                    </Suspense>
-                                  )}
-                                  {activeSidebar === "comments" && (
-                                    <CommentUI />
-                                  )}
-                                  {activeSidebar === "toc" && (
-                                    <TableOfContentsPlugin
-                                      title={entity.title}
-                                      // On a phone the sheet covers what was
-                                      // jumped to.
-                                      onNavigate={
-                                        phone
-                                          ? () => setActiveSidebar(null)
+                                    )}
+                                    <OptionsDropdown
+                                      className="size-9"
+                                      onSave={saveNow}
+                                      onShare={
+                                        frame.isOwner
+                                          ? () => setSharing(true)
                                           : undefined
                                       }
+                                      onExportMarkdown={exportMarkdown}
+                                      onImportMarkdown={handleImportMarkdown}
+                                      entity={{
+                                        id: entity.id,
+                                        title: entity.title,
+                                        accessLevel: entity.accessLevel,
+                                      }}
                                     />
-                                  )}
-                                  {activeSidebar === "tree" && (
-                                    <TreeViewPlugin />
-                                  )}
-                                </SidebarWrapper>
-                              )}
+                                  </>
+                                }
+                              />
+                            )}
+                            {editing && (
+                              <div
+                                className={cn(
+                                  // A phone's formatting is in its bottom bar.
+                                  "flex items-center border-b border-border py-1 max-sm:hidden",
+                                  "pl-[max(--spacing(4),env(safe-area-inset-left))] pr-[max(--spacing(4),env(safe-area-inset-right))]",
+                                  "sm:pl-[max(--spacing(6),env(safe-area-inset-left))] sm:pr-[max(--spacing(6),env(safe-area-inset-right))]",
+                                  "lg:pl-[max(--spacing(8),env(safe-area-inset-left))] lg:pr-[max(--spacing(8),env(safe-area-inset-right))]",
+                                )}
+                              >
+                                <ShortcutsPlugin
+                                  editor={editor}
+                                  setIsLinkEditMode={setIsLinkEditMode}
+                                />
+                                <TooltipProvider>
+                                  <ToolbarPlugin
+                                    setIsLinkEditMode={setIsLinkEditMode}
+                                  />
+                                </TooltipProvider>
+                              </div>
+                            )}
+                            {frame?.isOwner && (
+                              <ShareDialog
+                                entity={{
+                                  id: entity.id,
+                                  title: entity.title,
+                                  entityType: entity.entityType,
+                                  publicAccess: entity.publicAccess,
+                                }}
+                                open={sharing}
+                                onOpenChange={setSharing}
+                              />
+                            )}
                           </div>
+                        )}
 
-                          {onScreen && <ConditionalCommentInputBoxRenderer />}
-                          {readingOnScreen && (
-                            <ReadingPill
-                              signedIn={signedIn}
-                              contentsOpen={activeSidebar === "toc"}
-                              onContents={() => toggleSidebar("toc")}
+                        {/* editor + sidebar container */}
+                        <div className="flex flex-1 items-start bg-background">
+                          {/* editor */}
+                          <div className="min-w-0 flex-1 self-stretch flex flex-col">
+                            <DisableChecklistSpacebarPlugin />
+                            <EmojiPickerPlugin />
+                            <SlashMenuPlugin />
+                            <LayoutPlugin />
+                            {onScreen && <LLMWidget />}
+                            <DocumentEditingPlugin />
+                            <MobileCheckListPlugin />
+                            <MarkdownShortcutPlugin />
+                            <PageBreakPlugin />
+                            <CollapsiblePlugin />
+                            <CalloutPlugin />
+                            <CalloutMenuPlugin />
+                            <PollPlugin />
+                            <CodeHighlightPlugin />
+                            <CodeLineNumbersPlugin />
+                            <AutoEmbedPlugin />
+                            <AutoLinkPlugin />
+                            <HorizontalRulePlugin />
+                            <DocumentTablesPlugin />
+                            {isEditable && <TableCellResizer />}
+                            {isEditable && <ColumnResizer />}
+                            <ImagePlugin />
+                            <InlineImagePlugin />
+                            <VideoPlugin />
+                            <LinkPlugin />
+                            <ClickableLinkPlugin disabled={isEditable} />
+                            <TwitterPlugin />
+                            <YouTubePlugin />
+                            <ExcalidrawPlugin />
+                            <MermaidPlugin />
+                            <ChartPlugin />
+                            <FigmaPlugin />
+                            <EquationsPlugin />
+                            <ArticlePlugin />
+                            <RichTextPlugin
+                              contentEditable={
+                                <main
+                                  id="main-content"
+                                  tabIndex={-1}
+                                  ref={onRef}
+                                  className="relative document-viewport outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                                >
+                                  <DocumentHeader
+                                    entityId={entity.id}
+                                    title={entity.title}
+                                    lang={detectedLanguage}
+                                    canRename={onScreen}
+                                    fontFamily={
+                                      documentFont(defaultFontFamily).family
+                                    }
+                                  />
+                                  {/* The placeholder sits over the first line. */}
+                                  <div
+                                    className={cn(
+                                      "relative",
+                                      // Renderers capture it at once.
+                                      onScreen && "animate-content-in",
+                                    )}
+                                  >
+                                    <ContentEditable
+                                      id={`lexical-content-${entity.id}`}
+                                      aria-label="Document content"
+                                      aria-placeholder={PLACEHOLDER}
+                                      placeholder={(editable) =>
+                                        editable ? (
+                                          <div
+                                            className="document-placeholder"
+                                            style={{
+                                              fontFamily:
+                                                documentFont(defaultFontFamily)
+                                                  .family,
+                                            }}
+                                          >
+                                            <div>{PLACEHOLDER}</div>
+                                          </div>
+                                        ) : null
+                                      }
+                                      lang={detectedLanguage}
+                                      style={{
+                                        fontFamily:
+                                          documentFont(defaultFontFamily)
+                                            .family,
+                                      }}
+                                      className="document-content document-typography outline-none"
+                                    />
+                                  </div>
+                                </main>
+                              }
+                              ErrorBoundary={LexicalErrorBoundary}
                             />
-                          )}
+                            <OnChangePlugin
+                              onChange={onChange}
+                              ignoreHistoryMergeTagChange={false}
+                            />
+                            <HistoryPlugin />
+                            {isEditable && <AutoFocusPlugin />}
+                            <CodeActionMenuPlugin />
+                            {isEditable && floatingAnchorElem && (
+                              <>
+                                <DraggableBlockPlugin
+                                  anchorElem={floatingAnchorElem}
+                                />
+                                <FloatingLinkEditorPlugin
+                                  anchorElem={floatingAnchorElem}
+                                  isLinkEditMode={isLinkEditMode}
+                                  setIsLinkEditMode={setIsLinkEditMode}
+                                />
+                                <TableActionMenuPlugin
+                                  anchorElem={floatingAnchorElem}
+                                  cellMerge={true}
+                                />
+                                <FloatingTextFormatToolbarPlugin
+                                  setIsLinkEditMode={setIsLinkEditMode}
+                                />
+                              </>
+                            )}
+                            {isEditable && <ContextMenuPlugin />}
+                          </div>
+                          {/* A chat left open by an earlier sign-in, or the tree once the developer flag is off, stays shut. */}
+                          {onScreen &&
+                            activeSidebar &&
+                            (signedIn || activeSidebar !== "llm") &&
+                            (developer || activeSidebar !== "tree") && (
+                              <SidebarWrapper
+                                key={activeSidebar}
+                                ref={sidebarRef}
+                                className="print:hidden"
+                                onClose={() => {
+                                  setActiveSidebar(null);
+                                }}
+                                title={getSidebarTitle(activeSidebar)}
+                                // Reading tools keep one width; the chat's
+                                // width is the reader's to choose.
+                                resizable={activeSidebar === "llm"}
+                                drawerWidth={
+                                  activeSidebar === "llm" ? 400 : 360
+                                }
+                                phoneHeight={
+                                  activeSidebar === "llm" ? "full" : "half"
+                                }
+                                initialWidth={
+                                  activeSidebar === "llm"
+                                    ? currentSidebarWidth
+                                    : SIDEBAR_WIDTH
+                                }
+                                minWidth={200}
+                                maxWidth={800}
+                                onWidthChange={
+                                  activeSidebar === "llm"
+                                    ? setCurrentSidebarWidth
+                                    : undefined
+                                }
+                              >
+                                {activeSidebar === "llm" && (
+                                  <Suspense fallback={<SidebarLoading />}>
+                                    <LlmChatPlugin />
+                                  </Suspense>
+                                )}
+                                {activeSidebar === "comments" && <CommentUI />}
+                                {activeSidebar === "toc" && (
+                                  <TableOfContentsPlugin
+                                    title={entity.title}
+                                    // On a phone the sheet covers what was
+                                    // jumped to.
+                                    onNavigate={
+                                      phone
+                                        ? () => setActiveSidebar(null)
+                                        : undefined
+                                    }
+                                  />
+                                )}
+                                {activeSidebar === "tree" && <TreeViewPlugin />}
+                              </SidebarWrapper>
+                            )}
                         </div>
-                      </ListenWhenSignedIn>
-                    </CommentPluginProvider>
-                  </LexicalImageProvider>
-                </ImageProvider>
-              </LexicalImageGenerationProvider>
-            </ImageGenerationProvider>
+
+                        {onScreen && <ConditionalCommentInputBoxRenderer />}
+                        {readingOnScreen && (
+                          <ReadingPill
+                            signedIn={signedIn}
+                            contentsOpen={activeSidebar === "toc"}
+                            onContents={() => toggleSidebar("toc")}
+                          />
+                        )}
+                      </div>
+                    </ListenWhenSignedIn>
+                  </CommentPluginProvider>
+                </LexicalImageProvider>
+              </ImageProvider>
+            </ImageGenerationOnScreen>
           </LLMProvider>
         </ToolbarContext>
       </EditorRegistryProvider>
@@ -873,6 +868,34 @@ function SidebarLoading() {
       <Skeleton className="h-4 w-3/4" />
       <Skeleton className="h-4 w-1/2" />
     </div>
+  );
+}
+
+/**
+ * Generating images, with the notices about who may. A print or a screenshot
+ * holds the document alone, so it gets neither.
+ */
+function ImageGenerationOnScreen({
+  onScreen,
+  entityId,
+  signedIn,
+  persist,
+  children,
+}: {
+  onScreen: boolean;
+  children: ReactNode;
+} & Pick<
+  ComponentProps<typeof ImageGenerationProvider>,
+  "entityId" | "signedIn"
+> &
+  Pick<ComponentProps<typeof LexicalImageGenerationProvider>, "persist">) {
+  if (!onScreen) return children;
+  return (
+    <ImageGenerationProvider entityId={entityId} signedIn={signedIn}>
+      <LexicalImageGenerationProvider persist={persist}>
+        {children}
+      </LexicalImageGenerationProvider>
+    </ImageGenerationProvider>
   );
 }
 

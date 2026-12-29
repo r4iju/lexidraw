@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
+import { pdfText } from "~/test/pdf-text";
 import { POST as renderHtml } from "./render-html/route";
 import { POST as renderPdf } from "./render/pdf/route";
 import { POST as screenshot } from "./screenshot/route";
@@ -50,7 +51,8 @@ beforeAll(() => {
       const path = note(site, request);
       if (path === "/moved") return Response.redirect(`${other}/arrived`, 302);
       return page(
-        `<img src="/own.png"><img src="/moved"><img src="${other}/other.png">
+        `<div data-component-name="Toolbar">Share</div>
+        <img src="/own.png"><img src="/moved"><img src="${other}/other.png">
         <iframe src="${other}/frame"></iframe>`,
       );
     },
@@ -110,6 +112,13 @@ test.each([
     ]);
     for (const request of elsewhere)
       expect(request).toMatchObject({ cookie: null, bypass: null });
+    // The page and its frame, then the sheet number, without the toolbar.
+    if (route === renderPdf)
+      expect(
+        pdfText(new Uint8Array(await answer.arrayBuffer()))
+          .replace(/\s+/g, " ")
+          .trim(),
+      ).toBe("A document A document Page 1 / 1");
   },
   30_000,
 );
