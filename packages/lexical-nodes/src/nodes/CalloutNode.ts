@@ -83,7 +83,7 @@ function $convertCalloutElement(domNode: HTMLElement): DOMConversionOutput {
   };
 }
 
-const { fields: calloutFields, json: calloutJSON } = storedFields({
+const calloutStored = storedFields({
   ...writtenElementFields,
   type: written,
   version: written,
@@ -91,13 +91,14 @@ const { fields: calloutFields, json: calloutJSON } = storedFields({
   kind: withField(enumValue(CALLOUT_KINDS), { field: "__kind" }),
   title: withField(stringValue(), { field: "__title" }),
 });
+const calloutJSON = calloutStored.json;
 
 export type SerializedCalloutNode = Spread<
   SchemaJSON<typeof calloutJSON>,
   SerializedElementNode
 >;
 
-const calloutSchema = nodeSchema<CalloutNode>()(calloutFields);
+const calloutSchema = nodeSchema<CalloutNode>()(calloutStored.fields);
 
 export class CalloutNode extends ElementNode {
   declare static importJSON: ImportJSON<CalloutNode>;

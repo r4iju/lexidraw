@@ -16,19 +16,22 @@ import {
 } from "../stored-fields.js";
 import { storedTextFields, textOrEmpty } from "./stored-text.js";
 
-const { fields: autocompleteFields, json: autocompleteJSON } = storedFields({
+const autocompleteStored = storedFields({
   ...storedTextFields(textOrEmpty),
   type: written,
   version: written,
   uuid: withField(storedValue<string>(), { field: "__uuid" }),
 });
+const autocompleteJSON = autocompleteStored.json;
 
 export type SerializedAutocompleteNode = Spread<
   SchemaJSON<typeof autocompleteJSON>,
   SerializedTextNode
 >;
 
-const autocompleteSchema = nodeSchema<AutocompleteNode>()(autocompleteFields);
+const autocompleteSchema = nodeSchema<AutocompleteNode>()(
+  autocompleteStored.fields,
+);
 
 export class AutocompleteNode extends TextNode {
   declare static importJSON: ImportJSON<AutocompleteNode>;

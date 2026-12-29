@@ -24,7 +24,7 @@ import { type Size, zeroAsInheritSize } from "./stored-size.js";
 /** What a new diagram, or one stored without its source, draws. */
 const DEFAULT_SCHEMA = "graph TD;\n  A[Start] --> B>Stop]";
 
-const { fields: mermaidFields, json: mermaidJSON } = storedFields({
+const mermaidStored = storedFields({
   type: written,
   version: written,
   schema: withField(rawValueOr(DEFAULT_SCHEMA), { field: "__schema" }),
@@ -32,6 +32,7 @@ const { fields: mermaidFields, json: mermaidJSON } = storedFields({
   height: withField(zeroAsInheritSize, { field: "__height" }),
   $: written,
 });
+const mermaidJSON = mermaidStored.json;
 
 /** Stored in the editor state */
 export type SerializedMermaidNode = Spread<
@@ -39,7 +40,7 @@ export type SerializedMermaidNode = Spread<
   SerializedLexicalNode
 >;
 
-const mermaidSchema = nodeSchema<MermaidNode>()(mermaidFields);
+const mermaidSchema = nodeSchema<MermaidNode>()(mermaidStored.fields);
 
 /**
  * Serialization half of the mermaid block; see ImageNode for the split.

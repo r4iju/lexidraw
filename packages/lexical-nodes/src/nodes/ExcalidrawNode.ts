@@ -24,7 +24,7 @@ import {
 } from "../stored-fields.js";
 import { inheritOrStoredSize, type Size } from "./stored-size.js";
 
-const { fields: excalidrawFields, json: excalidrawJSON } = storedFields({
+const excalidrawStored = storedFields({
   data: withField(rawValueOr("[]", { nullAsAbsent: true }), {
     field: "__data",
   }),
@@ -34,13 +34,14 @@ const { fields: excalidrawFields, json: excalidrawJSON } = storedFields({
   width: withField(inheritOrStoredSize, { field: "__width" }),
   $: written,
 });
+const excalidrawJSON = excalidrawStored.json;
 
 export type SerializedExcalidrawNode = Spread<
   SchemaJSON<typeof excalidrawJSON>,
   SerializedLexicalNode
 >;
 
-const excalidrawSchema = nodeSchema<ExcalidrawNode>()(excalidrawFields);
+const excalidrawSchema = nodeSchema<ExcalidrawNode>()(excalidrawStored.fields);
 
 /**
  * Serialization half of the excalidraw block; see ImageNode for the split.

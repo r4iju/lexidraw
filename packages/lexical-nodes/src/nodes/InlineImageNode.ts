@@ -100,7 +100,7 @@ function createCaptionEditor(): LexicalEditor {
   });
 }
 
-const { fields: inlineImageFields, json: inlineImageJSON } = storedFields({
+const inlineImageStored = storedFields({
   altText: withField(storedValue<string>(), { field: "__altText" }),
   caption: withAccessors(nestedEditorValue(createCaptionEditor), {
     getter: "getCaptionJSON",
@@ -117,13 +117,16 @@ const { fields: inlineImageFields, json: inlineImageJSON } = storedFields({
   version: written,
   width: storedSizeFields.width,
 });
+const inlineImageJSON = inlineImageStored.json;
 
 export type SerializedInlineImageNode = Spread<
   SchemaJSON<typeof inlineImageJSON>,
   SerializedLexicalNode
 >;
 
-const inlineImageSchema = nodeSchema<InlineImageNode>()(inlineImageFields);
+const inlineImageSchema = nodeSchema<InlineImageNode>()(
+  inlineImageStored.fields,
+);
 
 export interface InlineImageNode extends StoredSizeAccessors {}
 

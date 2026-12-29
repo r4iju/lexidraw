@@ -85,7 +85,7 @@ function createCaptionEditor(): LexicalEditor {
   });
 }
 
-const { fields: imageFields, json: imageJSON } = storedFields({
+const imageStored = storedFields({
   altText: withField(storedValue<string>(), { field: "__altText" }),
   caption: withAccessors(nestedEditorValue(createCaptionEditor), {
     getter: "getCaptionJSON",
@@ -100,13 +100,14 @@ const { fields: imageFields, json: imageJSON } = storedFields({
   width: storedSizeFields.width,
   $: written,
 });
+const imageJSON = imageStored.json;
 
 export type SerializedImageNode = Spread<
   SchemaJSON<typeof imageJSON>,
   SerializedLexicalNode
 >;
 
-const imageSchema = nodeSchema<ImageNode>()(imageFields);
+const imageSchema = nodeSchema<ImageNode>()(imageStored.fields);
 
 export interface ImageNode extends StoredSizeAccessors {}
 

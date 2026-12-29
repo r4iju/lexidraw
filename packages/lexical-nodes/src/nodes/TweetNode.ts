@@ -37,20 +37,21 @@ function $convertTweetElement(
   return null;
 }
 
-const { fields: tweetFields, json: tweetJSON } = storedFields({
+const tweetStored = storedFields({
   ...storedBlockFields,
   type: written,
   version: written,
   $: written,
   id: withField(storedValue<string>(), { field: "__id" }),
 });
+const tweetJSON = tweetStored.json;
 
 export type SerializedTweetNode = Spread<
   SchemaJSON<typeof tweetJSON>,
   SerializedDecoratorBlockNode
 >;
 
-const tweetSchema = nodeSchema<TweetNode>()(tweetFields);
+const tweetSchema = nodeSchema<TweetNode>()(tweetStored.fields);
 
 export class TweetNode extends DecoratorBlockNode {
   declare static importJSON: ImportJSON<TweetNode>;

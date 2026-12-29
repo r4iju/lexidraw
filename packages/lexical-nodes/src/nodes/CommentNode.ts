@@ -48,7 +48,7 @@ export const EMPTY_COMMENT: Comment = {
   type: "comment",
 };
 
-const { fields: commentFields, json: commentJSON } = storedFields({
+const commentStored = storedFields({
   type: written,
   version: written,
   comment: withField(shapedAs(commentShape, storedValue<Comment>()), {
@@ -59,13 +59,14 @@ const { fields: commentFields, json: commentJSON } = storedFields({
   direction: written,
   children: written,
 });
+const commentJSON = commentStored.json;
 
 export type SerializedCommentNode = Spread<
   SchemaJSON<typeof commentJSON>,
   SerializedMarkerNode
 >;
 
-const commentSchema = nodeSchema<CommentNode>()(commentFields);
+const commentSchema = nodeSchema<CommentNode>()(commentStored.fields);
 
 /**
  * Serialization half of the comment marker; see ImageNode for the split.

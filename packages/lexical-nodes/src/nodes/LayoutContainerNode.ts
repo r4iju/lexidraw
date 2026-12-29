@@ -41,16 +41,16 @@ function $convertLayoutContainerElement(
   };
 }
 
-const { fields: layoutContainerFields, json: layoutContainerJSON } =
-  storedFields({
-    ...writtenElementFields,
-    type: written,
-    version: written,
-    $: written,
-    templateColumns: withField(storedValue<string>(), {
-      field: "__templateColumns",
-    }),
-  });
+const layoutContainerStored = storedFields({
+  ...writtenElementFields,
+  type: written,
+  version: written,
+  $: written,
+  templateColumns: withField(storedValue<string>(), {
+    field: "__templateColumns",
+  }),
+});
+const layoutContainerJSON = layoutContainerStored.json;
 
 export type SerializedLayoutContainerNode = Spread<
   SchemaJSON<typeof layoutContainerJSON>,
@@ -58,7 +58,7 @@ export type SerializedLayoutContainerNode = Spread<
 >;
 
 const layoutContainerSchema = nodeSchema<LayoutContainerNode>()(
-  layoutContainerFields,
+  layoutContainerStored.fields,
 );
 
 export class LayoutContainerNode extends ElementNode {

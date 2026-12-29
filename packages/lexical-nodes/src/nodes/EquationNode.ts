@@ -36,19 +36,20 @@ function $convertEquationElement(
   return null;
 }
 
-const { fields: equationFields, json: equationJSON } = storedFields({
+const equationStored = storedFields({
   equation: withField(rawValueOr(""), { field: "__equation" }),
   inline: withField(rawValueOr(false), { field: "__inline" }),
   type: written,
   version: written,
 });
+const equationJSON = equationStored.json;
 
 export type SerializedEquationNode = Spread<
   SchemaJSON<typeof equationJSON>,
   SerializedLexicalNode
 >;
 
-const equationSchema = nodeSchema<EquationNode>()(equationFields);
+const equationSchema = nodeSchema<EquationNode>()(equationStored.fields);
 
 /**
  * The editor's subclass renders the equation with KaTeX in `exportDOM`;
