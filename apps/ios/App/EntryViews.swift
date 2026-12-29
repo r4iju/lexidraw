@@ -170,6 +170,7 @@ struct ThumbnailView: View {
         AsyncImage(url: url) { phase in
           if let image = phase.image {
             image.resizable().scaledToFill()
+              .frame(width: Self.side, height: Self.side, alignment: anchor)
           } else {
             icon
           }
@@ -178,9 +179,21 @@ struct ThumbnailView: View {
         icon
       }
     }
-    .frame(width: 46, height: 46)
+    .frame(width: Self.side, height: Self.side)
     .clipShape(.rect(cornerRadius: 12))
     .accessibilityHidden(true)
+  }
+
+  private static let side: CGFloat = 46
+
+  /// The part of a 4:3 picture the square keeps. A page's text starts at its
+  /// top left and a site's at its top; the server centres a drawing.
+  private var anchor: Alignment {
+    switch kind {
+    case .document: .topLeading
+    case .url: .top
+    case .drawing, .folder: .center
+    }
   }
 
   private var icon: some View {

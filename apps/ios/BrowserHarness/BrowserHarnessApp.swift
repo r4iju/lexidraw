@@ -140,6 +140,12 @@ actor HarnessServer: ClientTransport {
         UserDefaults.standard.removeObject(forKey: key)
       }
     }
+    if scenario == "thumbnails", let picture = try? Self.edgedPicture() {
+      items += [
+        Item(id: "page", title: "Page", type: "document", parent: nil, preview: picture),
+        Item(id: "sketch", title: "Sketch", type: "drawing", parent: nil, preview: picture),
+      ]
+    }
     if scenario == "empty" { items = [] }
     if ["restore-failure", "restore-delayed"].contains(scenario) {
       items.append(
@@ -147,6 +153,22 @@ actor HarnessServer: ClientTransport {
           id: "deleted", title: "Recovered notes", type: "document", parent: "missing-folder",
           deleted: true))
     }
+  }
+
+  /// A white 4:3 picture, as the server makes them, with its left tenth red.
+  private static func edgedPicture() throws -> String {
+    let size = CGSize(width: 640, height: 480)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let data = UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+      UIColor.white.setFill()
+      context.fill(CGRect(origin: .zero, size: size))
+      UIColor.red.setFill()
+      context.fill(CGRect(x: 0, y: 0, width: 64, height: 480))
+    }
+    let url = FileManager.default.temporaryDirectory.appending(path: "edged-picture.png")
+    try data.write(to: url)
+    return url.absoluteString
   }
 
   private static func silentAudio() throws -> URL {
@@ -195,6 +217,11 @@ actor HarnessServer: ClientTransport {
       let (data,response)=try await URLSession.shared.data(for:forwarded)
       guard let response=response as? HTTPURLResponse else {throw NativeAIError.unavailable}
       return (HTTPResponse(status:.init(code:response.statusCode)),HTTPBody(data))
+    }
+    if scenario == "listening", operationID == "deviceNarration.saved" {
+      return (
+        HTTPResponse(status: .ok), HTTPBody(Data(#"{"result":{"data":{"json":null}}}"#.utf8))
+      )
     }
     if scenario == "device-narration", operationID == "auth.getPowerPreference" {
       return (

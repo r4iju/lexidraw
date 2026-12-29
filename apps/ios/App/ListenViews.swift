@@ -46,19 +46,43 @@ extension View {
         // Give the player its own space so every column keeps usable controls.
         VStack(spacing: 0) {
           self
-          if listener.file != nil {
-            NowPlayingBar().padding(.horizontal).padding(.bottom, 8)
-          }
+          PlayerFoot()
         }
       } else {
-        safeAreaInset(edge: .bottom) {
-          if listener.file != nil {
-            NowPlayingBar().padding(.horizontal).padding(.bottom, 8)
-          }
-        }
+        safeAreaInset(edge: .bottom) { PlayerFoot() }
       }
     }
     .environment(listener)
+  }
+
+  /// The listen under way, over a tab's navigation stack and above the tab
+  /// bar. The stack passes no inset on to its screens, so each one makes its
+  /// own room with `nowPlayingRoom()`, and the player stays put between them.
+  func nowPlayingOverTab(_ listener: Listener) -> some View {
+    overlay(alignment: .bottom) { PlayerFoot() }.environment(listener)
+  }
+
+  /// Room for the player at the foot of a screen in a tab.
+  func nowPlayingRoom() -> some View { modifier(PlayerRoom()) }
+}
+
+private struct PlayerRoom: ViewModifier {
+  @Environment(\.browserLayout) private var layout
+
+  func body(content: Content) -> some View {
+    content.safeAreaInset(edge: .bottom, spacing: 0) {
+      if layout == .tabs { PlayerFoot().hidden() }
+    }
+  }
+}
+
+private struct PlayerFoot: View {
+  @Environment(Listener.self) private var listener
+
+  var body: some View {
+    if listener.file != nil {
+      NowPlayingBar().padding(.horizontal).padding(.bottom, 8)
+    }
   }
 }
 
@@ -111,6 +135,8 @@ private struct NowPlayingBar: View {
     .font(.title3)
     .padding(.horizontal, 16)
     .padding(.vertical, 10)
+    // Without a shape of its own, the glass keeps taps from the buttons on iOS 26.0.
+    .contentShape(.capsule)
     .glassEffect(.regular.interactive(), in: .capsule)
     .sheet(isPresented: $expanded) {
       NowPlayingSheet()
