@@ -72,46 +72,6 @@ function reportOnlyPolicy() {
 }
 
 const config = {
-  webpack: (config) => {
-    // exclude non-js files from being processed by webpack
-    config.module.rules.push(
-      {
-        test: /\.(md|LICENSE)$/,
-        use: "null-loader",
-      },
-      {
-        test: /\.d\.ts$/,
-        use: "null-loader",
-      },
-      {
-        test: /\.node$/,
-        loader: "node-loader",
-      },
-    );
-
-    config.resolve.fallback = {
-      punycode: false, // avoid deprecated punycode module
-    };
-
-    // mark .node files as external to prevent bundling
-    config.externals = [
-      ...(config.externals || []),
-      // @ts-expect-error unknown types
-      ({ request }, callback) => {
-        if (request?.endsWith(".node")) {
-          return callback(null, `commonjs ${request}`);
-        }
-        callback();
-      },
-    ];
-
-    config.resolve.alias = {
-      ...config.resolve.alias,
-      "~/*": ["./src/*"],
-    };
-
-    return config;
-  },
   allowedDevOrigins: [env.VERCEL_URL],
   // A PNG render rasterises with resvg, which is a native binding: it has to
   // be required at runtime rather than bundled.
