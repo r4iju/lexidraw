@@ -1,8 +1,9 @@
+import { useMutation } from "@tanstack/react-query";
 import { tool } from "ai";
 import { z } from "zod";
 import type { ChatDispatch } from "../llm-chat-context";
 import { generateUUID } from "~/lib/utils";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 // No runtime tool context required here; planner receives explicit availableTools
 
 /* --------------------------------------------------------------
@@ -10,7 +11,8 @@ import { api } from "~/trpc/react";
  * --------------------------------------------------------------*/
 
 export const useChatTools = ({ dispatch }: { dispatch: ChatDispatch }) => {
-  const planMutation = api.llm.plan.useMutation();
+  const trpc = useTRPC();
+  const planMutation = useMutation(trpc.llm.plan.mutationOptions());
   const requestClarificationOrPlan = tool({
     description: `Describe the steps *you* (the assistant) plan to take
         to accomplish the user's objective, phrased in the

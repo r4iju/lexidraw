@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   useContext,
@@ -17,7 +18,7 @@ import { LinkNode, $createLinkNode } from "@lexical/link";
 import { $wrapNodeInElement } from "@lexical/utils";
 import { ImageNode } from "~/app/documents/[documentId]/nodes/ImageNode/ImageNode";
 import { InlineImageNode } from "~/app/documents/[documentId]/nodes/InlineImageNode/InlineImageNode";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { toast } from "sonner";
 
 /**
@@ -44,14 +45,19 @@ type ImageContextValue = {
 const ImageContext = createContext<ImageContextValue | null>(null);
 
 export const ImageProvider = ({ children }: { children: ReactNode }) => {
-  const utils = api.useUtils();
-  const trackDownloadMutation = api.image.trackUnsplashDownload.useMutation();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const trackDownloadMutation = useMutation(
+    trpc.image.trackUnsplashDownload.mutationOptions(),
+  );
   const [isLoading, setIsLoading] = useState(false);
   const searchImage = useCallback(
     async (query: string) => {
       try {
         setIsLoading(true);
-        const imageData = await utils.image.imLuckyUnsplash.fetch({ query });
+        const imageData = await queryClient.fetchQuery(
+          trpc.image.imLuckyUnsplash.queryOptions({ query }),
+        );
         if (!imageData) {
           toast.error("Image Search Failed", {
             description: `Could not find an image for "${query}".`,
@@ -71,7 +77,7 @@ export const ImageProvider = ({ children }: { children: ReactNode }) => {
         setIsLoading(false);
       }
     },
-    [utils.image.imLuckyUnsplash],
+    [queryClient, trpc],
   );
 
   const trackDownload = useCallback(

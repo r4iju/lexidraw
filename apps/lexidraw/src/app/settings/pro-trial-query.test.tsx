@@ -58,20 +58,24 @@ let owned:
     >
   | undefined;
 const mutation = () => ({ isPending: false, mutate() {}, data: undefined });
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => ({}),
-    pro: {
-      status: { useQuery: () => status },
-      textCapability: { useQuery: () => ({ ...capability, refetch() {} }) },
-      text: { useMutation: () => ({ ...mutation(), data: owned }) },
-      textRecovery: { useQuery: () => ({ data: undefined }) },
-      operation: { useQuery: () => ({ data: undefined }) },
-      cancel: { useMutation: mutation },
-      sandboxCheckout: { useMutation: mutation },
-      sandboxManagement: { useMutation: mutation },
-    },
+const trpc = {
+  pro: {
+    status: { queryOptions: () => status },
+    textCapability: { queryOptions: () => ({ ...capability, refetch() {} }) },
+    text: { mutationOptions: () => ({ ...mutation(), data: owned }) },
+    textRecovery: { queryOptions: () => ({ data: undefined }) },
+    operation: { queryOptions: () => ({ data: undefined }) },
+    cancel: { mutationOptions: mutation },
+    sandboxCheckout: { mutationOptions: mutation },
+    sandboxManagement: { mutationOptions: mutation },
   },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+const queryClient = {};
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (result: unknown) => result,
+  useMutation: (result: unknown) => result,
+  useQueryClient: () => queryClient,
 }));
 const { ProTrialSection } = await import("./pro-trial");
 test("failed cached text capability offers retry and blocks a new paid generation", () => {

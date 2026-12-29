@@ -12,7 +12,7 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { api } from "~/trpc/react";
+import { useTRPCClient } from "~/trpc/react";
 import { drawingFileStore, SceneFiles } from "./scene-files";
 
 /**
@@ -24,14 +24,14 @@ export function useSceneFiles(
   drawingId: string,
   { canUpload }: { canUpload: boolean },
 ): (elements: readonly ExcalidrawElement[], files: BinaryFiles) => void {
-  const utils = api.useUtils();
+  const trpcClient = useTRPCClient();
   const files = useRef<SceneFiles | null>(null);
 
   // External systems: the drawing's file store and the Excalidraw scene.
   useEffect(() => {
     if (!excalidraw) return;
     const scene = new SceneFiles(
-      drawingFileStore(utils.client.drawings, drawingId),
+      drawingFileStore(trpcClient.drawings, drawingId),
       {
         addFiles: (added) => excalidraw.addFiles(added),
         settle: (statuses) => {
@@ -62,7 +62,7 @@ export function useSceneFiles(
       scene.close();
       if (files.current === scene) files.current = null;
     };
-  }, [excalidraw, drawingId, canUpload, utils]);
+  }, [excalidraw, drawingId, canUpload, trpcClient]);
 
   return useCallback((elements, sceneFiles) => {
     files.current?.changed(elements, sceneFiles);

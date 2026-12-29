@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
@@ -24,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import type { RouterOutputs } from "~/trpc/shared";
 
 type TokenRow = Pick<
@@ -334,9 +335,10 @@ export function ApiTokens({
 
 /** The tokens list, wired to the server. */
 export function ApiTokensSection({ tokens }: { tokens: TokenRow[] }) {
+  const trpc = useTRPC();
   const router = useRouter();
-  const create = api.tokens.create.useMutation();
-  const revoke = api.tokens.revoke.useMutation();
+  const create = useMutation(trpc.tokens.create.mutationOptions());
+  const revoke = useMutation(trpc.tokens.revoke.mutationOptions());
 
   return (
     <section

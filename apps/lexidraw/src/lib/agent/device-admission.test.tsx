@@ -100,11 +100,7 @@ let capability: {
   error: null,
   isError: false,
 };
-const retry = mock(async () => {}),
-  utils = {
-    entities: { load: { invalidate: async () => {} } },
-    deviceAgent: { source: { fetch: async () => ({ revision: 1, text: "" }) } },
-  };
+const retry = mock(async () => {});
 const { installServerRuntime, createTestDatabase } = await import(
   "~/test/server-runtime"
 );
@@ -155,14 +151,28 @@ const apply = async (input: import("./device-core").DeviceMutation) => {
   applies++;
   return caller.commitEdit(input);
 };
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => utils,
-    deviceAgent: {
-      capability: { useQuery: () => ({ ...capability, refetch: retry }) },
-      commitEdit: { useMutation: () => ({ mutateAsync: apply }) },
+const trpc = {
+  deviceAgent: {
+    source: {
+      queryOptions: () => ({
+        queryFn: async () => ({ revision: 1, text: "" }),
+      }),
     },
+    capability: { queryOptions: () => ({ ...capability, refetch: retry }) },
+    commitEdit: { mutationOptions: () => ({ mutateAsync: apply }) },
   },
+  entities: { load: { queryFilter: () => ({}) } },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+const queryClient = {
+  fetchQuery: (options: { queryFn: () => Promise<unknown> }) =>
+    options.queryFn(),
+  invalidateQueries: async () => {},
+};
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (result: unknown) => result,
+  useMutation: (result: unknown) => result,
+  useQueryClient: () => queryClient,
 }));
 const { DeviceAgentPanel } = await import("./device-panel");
 const { deviceAgentStart, deviceAgentFence, deviceAgentOutput } = await import(

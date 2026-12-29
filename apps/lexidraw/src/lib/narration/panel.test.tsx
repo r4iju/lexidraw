@@ -77,35 +77,46 @@ const cancel = mock((_input: { id: string }) => {
   cancelError = new Error("Cancellation reply lost");
 });
 const invalidate = async () => {};
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => ({
-      narration: { invalidate, quote: { invalidate } },
-      pro: { status: { invalidate } },
-    }),
-    narration: {
-      capability: {
-        useQuery: () => ({ ...queries.capability, refetch: reads.capability }),
-      },
-      quote: { useQuery: () => ({ ...queries.quote, refetch: reads.quote }) },
-      latest: {
-        useQuery: () => ({ ...queries.latest, refetch: reads.latest }),
-      },
-      operation: {
-        useQuery: () => ({ ...queries.operation, refetch: reads.operation }),
-      },
-      saved: { useQuery: () => ({ ...queries.saved, refetch: reads.saved }) },
-      generate: { useMutation: () => ({ isPending: false, mutate: generate }) },
-      cancel: {
-        useMutation: () => ({
-          isPending: false,
-          mutate: cancel,
-          error: cancelError,
-          variables: cancel.mock.calls.at(-1)?.[0],
-        }),
-      },
+const trpc = {
+  narration: {
+    pathFilter: () => ({}),
+    capability: {
+      queryOptions: () => ({
+        ...queries.capability,
+        refetch: reads.capability,
+      }),
+    },
+    quote: {
+      queryFilter: () => ({}),
+      queryOptions: () => ({ ...queries.quote, refetch: reads.quote }),
+    },
+    latest: {
+      queryOptions: () => ({ ...queries.latest, refetch: reads.latest }),
+    },
+    operation: {
+      queryOptions: () => ({ ...queries.operation, refetch: reads.operation }),
+    },
+    saved: { queryOptions: () => ({ ...queries.saved, refetch: reads.saved }) },
+    generate: {
+      mutationOptions: () => ({ isPending: false, mutate: generate }),
+    },
+    cancel: {
+      mutationOptions: () => ({
+        isPending: false,
+        mutate: cancel,
+        error: cancelError,
+        variables: cancel.mock.calls.at(-1)?.[0],
+      }),
     },
   },
+  pro: { status: { queryFilter: () => ({}) } },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+const queryClient = { invalidateQueries: invalidate };
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (result: unknown) => result,
+  useMutation: (result: unknown) => result,
+  useQueryClient: () => queryClient,
 }));
 const { ProNarrationPanel } = await import("./panel");
 test("cached running narration warns about stale progress and retries only its read while preserving audio and cancellation", async () => {

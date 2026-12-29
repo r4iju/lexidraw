@@ -1,6 +1,7 @@
 "use client";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 export function OwnedChatRecovery({ documentId }: { documentId: string }) {
   const session = useSession();
@@ -20,41 +21,54 @@ function AccountChatRecovery({
   accountId: string;
   documentId: string;
 }) {
-  const utils = api.useUtils();
-  const current = api.pro.chatCurrent.useQuery(
-    { documentId },
-    {
-      refetchInterval: (query) =>
-        query.state.data?.some((operation) =>
-          ["reserved", "running"].includes(operation.state),
-        )
-          ? 1000
-          : false,
-    },
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const current = useQuery(
+    trpc.pro.chatCurrent.queryOptions(
+      { documentId },
+      {
+        refetchInterval: (query) =>
+          query.state.data?.some((operation) =>
+            ["reserved", "running"].includes(operation.state),
+          )
+            ? 1000
+            : false,
+      },
+    ),
   );
-  const unscoped = api.pro.chatUnscoped.useQuery();
-  const cancelUnscoped = api.pro.cancel.useMutation({
-    onSuccess: (operation) =>
-      utils.pro.chatUnscoped.setData(undefined, (values) =>
-        values?.map((value) => (value.id === operation.id ? operation : value)),
-      ),
-    onSettled: () =>
-      Promise.all([
-        utils.pro.chatUnscoped.invalidate(),
-        utils.pro.status.invalidate(),
-      ]),
-  });
-  const cancel = api.pro.chatCancel.useMutation({
-    onSuccess: (operation) =>
-      utils.pro.chatCurrent.setData({ documentId }, (values) =>
-        values?.map((value) => (value.id === operation.id ? operation : value)),
-      ),
-    onSettled: () =>
-      Promise.all([
-        utils.pro.chatCurrent.invalidate(),
-        utils.pro.status.invalidate(),
-      ]),
-  });
+  const unscoped = useQuery(trpc.pro.chatUnscoped.queryOptions());
+  const cancelUnscoped = useMutation(
+    trpc.pro.cancel.mutationOptions({
+      onSuccess: (operation) =>
+        queryClient.setQueryData(trpc.pro.chatUnscoped.queryKey(), (values) =>
+          values?.map((value) =>
+            value.id === operation.id ? operation : value,
+          ),
+        ),
+      onSettled: () =>
+        Promise.all([
+          queryClient.invalidateQueries(trpc.pro.chatUnscoped.queryFilter()),
+          queryClient.invalidateQueries(trpc.pro.status.queryFilter()),
+        ]),
+    }),
+  );
+  const cancel = useMutation(
+    trpc.pro.chatCancel.mutationOptions({
+      onSuccess: (operation) =>
+        queryClient.setQueryData(
+          trpc.pro.chatCurrent.queryKey({ documentId }),
+          (values) =>
+            values?.map((value) =>
+              value.id === operation.id ? operation : value,
+            ),
+        ),
+      onSettled: () =>
+        Promise.all([
+          queryClient.invalidateQueries(trpc.pro.chatCurrent.queryFilter()),
+          queryClient.invalidateQueries(trpc.pro.status.queryFilter()),
+        ]),
+    }),
+  );
   const owned =
     current.data?.filter((operation) => operation.account_id === accountId) ??
     [];
@@ -73,7 +87,10 @@ function AccountChatRecovery({
   return (
     <details className="mx-3 shrink-0 rounded-md border border-border p-3 text-sm">
       <summary className="cursor-pointer font-medium">Recent Pro chats</summary>
-      <section aria-label="Owned Pro chats" className="max-h-48 space-y-2 overflow-y-auto break-words pt-3">
+      <section
+        aria-label="Owned Pro chats"
+        className="max-h-48 space-y-2 overflow-y-auto break-words pt-3"
+      >
         {current.isPending ? (
           <p role="status">Checking recent chats…</p>
         ) : current.isError ? (

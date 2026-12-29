@@ -1,11 +1,12 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { TRPCClientError } from "@trpc/client";
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useState } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { getSignUpSchema, PASSWORD_HINT, type SignUpSchema } from "./schema";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import FormProvider from "~/components/hook-form";
@@ -24,6 +25,7 @@ export default function SignUpForm({
 }: {
   providers: readonly SignInProvider[];
 }) {
+  const trpc = useTRPC();
   const schema = getSignUpSchema();
   const methods = useForm({
     resolver: standardSchemaResolver(schema),
@@ -32,7 +34,9 @@ export default function SignUpForm({
   });
   const { handleSubmit } = methods;
 
-  const { mutateAsync: signUp } = api.auth.signUp.useMutation();
+  const { mutateAsync: signUp } = useMutation(
+    trpc.auth.signUp.mutationOptions(),
+  );
   const router = useRouter();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);

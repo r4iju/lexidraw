@@ -1,10 +1,11 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { tabTitle } from "~/lib/tab-title";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 
 /**
  * The open entity's title, the last crumb of the app bar. Someone who may
@@ -20,6 +21,7 @@ export function EditableTitle({
   title: string;
   canRename: boolean;
 }) {
+  const trpc = useTRPC();
   const router = useRouter();
   const [shown, setShown] = useState(title);
   const [stored, setStored] = useState(title);
@@ -29,7 +31,7 @@ export function EditableTitle({
     setShown(title);
   }
   const [draft, setDraft] = useState<string | null>(null);
-  const { mutate } = api.entities.update.useMutation();
+  const { mutate } = useMutation(trpc.entities.update.mutationOptions());
 
   const commit = () => {
     const next = draft?.trim();

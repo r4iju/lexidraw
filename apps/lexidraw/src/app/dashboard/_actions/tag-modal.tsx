@@ -1,7 +1,8 @@
 "use client";
 
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState, useEffect, useMemo } from "react";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -36,6 +37,7 @@ type Props =
     };
 
 const TagEntityModal = (props: Props) => {
+  const trpc = useTRPC();
   const { isOpen, onOpenChange, onSuccess } = props;
   const router = useRouter();
   const entityId = props.entity.id;
@@ -43,11 +45,13 @@ const TagEntityModal = (props: Props) => {
     "tags" in props.entity ? props.entity.tags || [] : undefined;
 
   // Fetch tags if not provided
-  const { data: fetchedTags } = api.entities.getEntityTags.useQuery(
-    { id: entityId },
-    {
-      enabled: isOpen && initialTags === undefined,
-    },
+  const { data: fetchedTags } = useQuery(
+    trpc.entities.getEntityTags.queryOptions(
+      { id: entityId },
+      {
+        enabled: isOpen && initialTags === undefined,
+      },
+    ),
   );
 
   const currentTags = useMemo(() => {
@@ -55,7 +59,9 @@ const TagEntityModal = (props: Props) => {
   }, [initialTags, fetchedTags]);
 
   const [tags, setTags] = useState<string[]>(currentTags);
-  const { mutate: addTags } = api.entities.updateEntityTags.useMutation();
+  const { mutate: addTags } = useMutation(
+    trpc.entities.updateEntityTags.mutationOptions(),
+  );
   const [isLoading, setIsLoading] = useState(false);
 
   // Update tags when fetched or when modal opens

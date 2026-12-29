@@ -4,12 +4,13 @@ import { SessionProvider } from "next-auth/react";
 import { PathParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { getQueryKey } from "@trpc/react-query";
-import { TRPCClientError } from "@trpc/client";
+import { createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
+import { createTRPCClient, TRPCClientError } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
 import type { LexicalEditor } from "lexical";
 import { createClient } from "@libsql/client";
-import { api } from "~/trpc/react";
+import { TRPCProvider } from "~/trpc/react";
+import type { AppRouter } from "~/server/api/root";
 import { installDom, render, click, button } from "~/test/dom";
 import {
   commitBrowserByok,
@@ -121,7 +122,7 @@ test("replaced real suggestion registration hides old notices and ignores late c
       mutations: { retry: false },
     },
   });
-  const client = api.createClient({
+  const client = createTRPCClient<AppRouter>({
     links: [
       () =>
         ({ op }) =>
@@ -177,6 +178,7 @@ test("replaced real suggestion registration hides old notices and ignores late c
           }),
     ],
   });
+  const trpc = createTRPCOptionsProxy({ client, queryClient: query });
   const owner = commitBrowserByok(account);
   let editor: LexicalEditor | undefined;
   function EditorRoot() {
@@ -200,7 +202,7 @@ test("replaced real suggestion registration hides old notices and ignores late c
           value={{ documentId: "synthetic-d3-document" }}
         >
           <QueryClientProvider client={query}>
-            <api.Provider client={client} queryClient={query}>
+            <TRPCProvider trpcClient={client} queryClient={query}>
               <LexicalComposer
                 initialConfig={{
                   namespace: "D3Suggestion",
@@ -212,7 +214,7 @@ test("replaced real suggestion registration hides old notices and ignores late c
                 <EditorRoot />
                 <AutocompletePlugin title={title} />
               </LexicalComposer>
-            </api.Provider>
+            </TRPCProvider>
           </QueryClientProvider>
         </PathParamsContext.Provider>
       </AppRouterContext.Provider>
@@ -248,10 +250,7 @@ test("replaced real suggestion registration hides old notices and ignores late c
   try {
     expect(document.body.textContent).not.toContain("credits");
     expect(document.querySelector('[role="status"]')).toBeNull();
-    await until(
-      () =>
-        !!query.getQueryData(getQueryKey(api.pro.status, undefined, "query")),
-    );
+    await until(() => !!query.getQueryData(trpc.pro.status.queryKey()));
     await type("Hello original");
     await until(
       () => trigger()?.getAttribute("aria-description") === "Needs attention",
@@ -295,10 +294,10 @@ test("replaced real suggestion registration hides old notices and ignores late c
     expect(supplierCalls).toBe(1);
     expect((await caller.operation({ id: originalId })).state).toBe("unknown");
     await act(async () =>
-      query.setQueryData(
-        getQueryKey(api.auth.getPowerPreference, undefined, "query"),
-        { mode: "byok", provider: "openrouter" },
-      ),
+      query.setQueryData(trpc.auth.getPowerPreference.queryKey(), () => ({
+        mode: "byok" as const,
+        provider: "openrouter" as const,
+      })),
     );
     await act(async () =>
       owner.session.replace(

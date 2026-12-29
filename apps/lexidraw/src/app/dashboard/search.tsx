@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { Loader2, SearchIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,7 +15,7 @@ import {
 import { useDebounceValue } from "~/lib/client-utils";
 import { leaveThen } from "~/lib/leave-guard";
 import { cn } from "~/lib/utils";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { type SearchResult, SearchResults } from "./search-results";
 
 const PLACEHOLDER = "Search by name, text or tag…";
@@ -24,14 +25,19 @@ const PLACEHOLDER = "Search by name, text or tag…";
  * the last finished search stay up while the next one runs.
  */
 function useSearch(query: string) {
+  const trpc = useTRPC();
   const [debouncedQuery] = useDebounceValue(query, 300);
-  const titles = api.entities.search.useQuery(
-    { query: debouncedQuery },
-    { enabled: debouncedQuery.length > 0, staleTime: 1000 * 60 * 5 },
+  const titles = useQuery(
+    trpc.entities.search.queryOptions(
+      { query: debouncedQuery },
+      { enabled: debouncedQuery.length > 0, staleTime: 1000 * 60 * 5 },
+    ),
   );
-  const content = api.entities.deepSearch.useQuery(
-    { query: debouncedQuery },
-    { enabled: debouncedQuery.length > 1, staleTime: 1000 * 60 * 5 },
+  const content = useQuery(
+    trpc.entities.deepSearch.queryOptions(
+      { query: debouncedQuery },
+      { enabled: debouncedQuery.length > 1, staleTime: 1000 * 60 * 5 },
+    ),
   );
   const loading =
     debouncedQuery !== query.trim() ||

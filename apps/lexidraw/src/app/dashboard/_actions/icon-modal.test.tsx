@@ -120,98 +120,105 @@ mock.module("@vercel/blob/client", () => ({
     throw Error("No public put");
   },
 }));
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => ({
-      pro: { status: { invalidate: async () => {} } },
-      entities: {
-        invalidate: async () => {},
-        generatedThumbnail: {
-          fetch: async (input: never) => entityCaller.generatedThumbnail(input),
-        },
-      },
-    }),
-    auth: {
-      getPowerPreference: {
-        useQuery: () => ({ data: { mode: "pro" }, isPending: false }),
-      },
-    },
-    snapshot: {
-      generateClientUploadTokens: {
-        useMutation: () => ({
-          mutate: () => {
-            snapshots++;
-            throw Error("No snapshot token");
-          },
-        }),
-      },
-    },
-    entities: {
-      commitGeneratedThumbnail: {
-        useMutation: () => ({
-          mutateAsync: async (input: never) => {
-            metadata++;
-            if (failMetadata) throw Error("Synthetic metadata outage");
-            const receipt = await entityCaller.commitGeneratedThumbnail(input);
-            if (receiptMode === "empty") return {};
-            if (receiptMode === "wrong_entity")
-              return { ...receipt, entityId: "other" };
-            if (receiptMode === "stale") {
-              await entityCaller.update({
-                id: entity.id,
-                screenShotLight: entity.screenShotLight,
-                screenShotDark: entity.screenShotLight,
-              });
-            }
-            return receipt;
-          },
-        }),
-      },
-      update: {
-        useMutation: () => ({
-          mutate: () => {
-            metadata++;
-            throw Error("No generic metadata");
-          },
-        }),
-      },
-    },
-    imagePower: {
-      capability: {
-        useQuery: () => ({
-          data: { available: true, maximum: 1, fixture: true },
-          isPending: false,
-        }),
-      },
-      generate: {
-        useMutation: () => ({
-          mutateAsync: async () => {
-            providerCalls++;
-            return fixtureImage();
-          },
-        }),
-      },
-      cancel: {
-        useMutation: () => ({
-          mutateAsync: async () => {
-            throw Error("No paid cancel");
-          },
-        }),
-      },
-      save: {
-        useMutation: () => ({
-          mutateAsync: async (input: never) => {
-            uploads++;
-            if (useRealStorage) return imageCaller.save(input);
-            return {
-              id: "00000000-0000-4000-8000-000000000041",
-              url: "/api/generated-images/00000000-0000-4000-8000-000000000041",
-            };
-          },
-        }),
-      },
+const trpc = {
+  auth: {
+    getPowerPreference: {
+      queryOptions: () => ({ data: { mode: "pro" }, isPending: false }),
     },
   },
+  snapshot: {
+    generateClientUploadTokens: {
+      mutationOptions: () => ({
+        mutate: () => {
+          snapshots++;
+          throw Error("No snapshot token");
+        },
+      }),
+    },
+  },
+  entities: {
+    pathFilter: () => ({}),
+    generatedThumbnail: {
+      queryOptions: (
+        input: Parameters<typeof entityCaller.generatedThumbnail>[0],
+      ) => ({ queryFn: () => entityCaller.generatedThumbnail(input) }),
+    },
+    commitGeneratedThumbnail: {
+      mutationOptions: () => ({
+        mutateAsync: async (input: never) => {
+          metadata++;
+          if (failMetadata) throw Error("Synthetic metadata outage");
+          const receipt = await entityCaller.commitGeneratedThumbnail(input);
+          if (receiptMode === "empty") return {};
+          if (receiptMode === "wrong_entity")
+            return { ...receipt, entityId: "other" };
+          if (receiptMode === "stale") {
+            await entityCaller.update({
+              id: entity.id,
+              screenShotLight: entity.screenShotLight,
+              screenShotDark: entity.screenShotLight,
+            });
+          }
+          return receipt;
+        },
+      }),
+    },
+    update: {
+      mutationOptions: () => ({
+        mutate: () => {
+          metadata++;
+          throw Error("No generic metadata");
+        },
+      }),
+    },
+  },
+  imagePower: {
+    capability: {
+      queryOptions: () => ({
+        data: { available: true, maximum: 1, fixture: true },
+        isPending: false,
+      }),
+    },
+    generate: {
+      mutationOptions: () => ({
+        mutateAsync: async () => {
+          providerCalls++;
+          return fixtureImage();
+        },
+      }),
+    },
+    cancel: {
+      mutationOptions: () => ({
+        mutateAsync: async () => {
+          throw Error("No paid cancel");
+        },
+      }),
+    },
+    save: {
+      mutationOptions: () => ({
+        mutateAsync: async (input: never) => {
+          uploads++;
+          if (useRealStorage) return imageCaller.save(input);
+          return {
+            id: "00000000-0000-4000-8000-000000000041",
+            url: "/api/generated-images/00000000-0000-4000-8000-000000000041",
+          };
+        },
+      }),
+    },
+  },
+  pro: { status: { queryFilter: () => ({}) } },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+const queryClient = {
+  invalidateQueries: async () => {},
+  fetchQuery: (options: { queryFn: () => Promise<unknown> }) =>
+    options.queryFn(),
+};
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (result: unknown) => result,
+  useMutation: (result: unknown) => result,
+  useQueryClient: () => queryClient,
 }));
 const { ImageGenerationProvider, useImageGeneration } = await import(
   "~/hooks/use-image-generation"

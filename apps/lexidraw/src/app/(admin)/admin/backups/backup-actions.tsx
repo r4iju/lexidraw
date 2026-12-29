@@ -1,8 +1,9 @@
 "use client";
 
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "~/components/ui/button";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import {
   Dialog,
   DialogClose,
@@ -16,25 +17,28 @@ import {
 import { revalidateBackupsPage } from "./actions";
 
 export function BackupActions({ backupKey }: { backupKey: string }) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const utils = api.useUtils();
 
-  const deleteBackup = api.backups.delete.useMutation({
-    onSuccess: async () => {
-      // Invalidate TRPC query cache
-      void utils.backups.list.invalidate();
-      // Revalidate Next.js page path to refresh server component
-      await revalidateBackupsPage();
-      setIsDeleting(false);
-      setIsDialogOpen(false);
-    },
-    onError: (error) => {
-      console.error("Failed to delete backup:", error);
-      alert(`Failed to delete backup: ${error.message}`);
-      setIsDeleting(false);
-    },
-  });
+  const deleteBackup = useMutation(
+    trpc.backups.delete.mutationOptions({
+      onSuccess: async () => {
+        // Invalidate TRPC query cache
+        void queryClient.invalidateQueries(trpc.backups.list.queryFilter());
+        // Revalidate Next.js page path to refresh server component
+        await revalidateBackupsPage();
+        setIsDeleting(false);
+        setIsDialogOpen(false);
+      },
+      onError: (error) => {
+        console.error("Failed to delete backup:", error);
+        alert(`Failed to delete backup: ${error.message}`);
+        setIsDeleting(false);
+      },
+    }),
+  );
 
   const handleDelete = () => {
     setIsDeleting(true);

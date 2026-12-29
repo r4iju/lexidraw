@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import type React from "react";
@@ -23,7 +24,7 @@ import {
 } from "~/hooks/use-image-generation";
 import { useUnsplashImage } from "~/hooks/use-image-insertion";
 import { Skeleton } from "~/components/ui/skeleton";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import type { RouterOutputs } from "~/trpc/shared";
 import { revalidateDashboard } from "../server-actions";
 import { loadThumbnailSource } from "~/lib/images/thumbnail-source";
@@ -51,6 +52,7 @@ const ThumbnailModal = (props: Props) => {
   ) : null;
 };
 const ThumbnailDraft = ({ entity, isOpen, onOpenChange }: Props) => {
+  const trpc = useTRPC();
   const [draft, setDraft] = useState<Draft>({
     kind: "existing",
     url: entity.screenShotLight ?? "",
@@ -75,9 +77,12 @@ const ThumbnailDraft = ({ entity, isOpen, onOpenChange }: Props) => {
     if (!open) intent.current++;
     onOpenChange(open);
   };
-  const { mutate: generateTokens } =
-    api.snapshot.generateClientUploadTokens.useMutation();
-  const { mutate: updateEntity } = api.entities.update.useMutation();
+  const { mutate: generateTokens } = useMutation(
+    trpc.snapshot.generateClientUploadTokens.mutationOptions(),
+  );
+  const { mutate: updateEntity } = useMutation(
+    trpc.entities.update.mutationOptions(),
+  );
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [generateQuery, setGenerateQuery] = useState<string>("");
   const {

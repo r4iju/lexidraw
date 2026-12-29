@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import * as React from "react";
 import { flexRender, type SortingState, useTable } from "@tanstack/react-table";
 import { adminTableFeatures } from "~/components/admin/data-table/features";
@@ -15,7 +16,7 @@ import {
 } from "~/components/ui/table";
 import { entityColumns, type EntityRow } from "./columns";
 import { useRouter, useSearchParams } from "next/navigation";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import {
   Select,
   SelectItem,
@@ -33,6 +34,7 @@ export function EntitiesDataTable(props: {
   owners: { id: string; name: string | null; email: string | null }[];
   ownerId: "all" | string;
 }) {
+  const trpc = useTRPC();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [sorting, setSorting] = React.useState<SortingState>([]);
@@ -96,9 +98,10 @@ export function EntitiesDataTable(props: {
     });
   }, [pageIndex, pageSize, query, status, ownerId, updateUrl]);
 
-  const exportCsv = api.adminEntities.exportCsv.useMutation();
-  const regenerateThumbnails =
-    api.adminEntities.regenerateAllThumbnails.useMutation();
+  const exportCsv = useMutation(trpc.adminEntities.exportCsv.mutationOptions());
+  const regenerateThumbnails = useMutation(
+    trpc.adminEntities.regenerateAllThumbnails.mutationOptions(),
+  );
   const [regenerateStatus, setRegenerateStatus] = React.useState<{
     type: "success" | "error";
     message: string;

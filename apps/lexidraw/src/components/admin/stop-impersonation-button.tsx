@@ -1,13 +1,15 @@
 "use client";
+import { useMutation } from "@tanstack/react-query";
 import { useTransition } from "react";
 import { Button } from "~/components/ui/button";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { useRouter } from "next/navigation";
 
 export default function StopImpersonationButton() {
+  const trpc = useTRPC();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const stop = api.adminUsers.impersonateStop.useMutation();
+  const stop = useMutation(trpc.adminUsers.impersonateStop.mutationOptions());
 
   return (
     <Button

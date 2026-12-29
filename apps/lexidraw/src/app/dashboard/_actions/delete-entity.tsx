@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { Button } from "~/components/ui/button";
 import { entityHref } from "~/lib/entity-types";
@@ -12,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import type { RouterOutputs } from "~/trpc/shared";
 import { revalidateDashboard } from "../server-actions";
 import { toast } from "sonner";
@@ -26,11 +27,16 @@ type Props = {
 };
 
 export default function DeleteEntity({ entity, isOpen, onOpenChange }: Props) {
+  const trpc = useTRPC();
   const router = useRouter();
-  const { mutate: remove, isPending } = api.entities.delete.useMutation();
-  const { data: metadata } = api.entities.getMetadata.useQuery({
-    id: entity.id,
-  });
+  const { mutate: remove, isPending } = useMutation(
+    trpc.entities.delete.mutationOptions(),
+  );
+  const { data: metadata } = useQuery(
+    trpc.entities.getMetadata.queryOptions({
+      id: entity.id,
+    }),
+  );
 
   const handleDelete = () => {
     remove(

@@ -1,8 +1,9 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import type { RouterOutputs } from "~/trpc/shared";
 import { Button } from "~/components/ui/button";
 import {
@@ -28,14 +29,17 @@ function status(row: Row): "active" | "revoked" | "expired" {
 }
 
 export function AdminTokensTable({ rows }: { rows: Row[] }) {
+  const trpc = useTRPC();
   const router = useRouter();
-  const revoke = api.adminTokens.revoke.useMutation({
-    onSuccess: () => {
-      toast.success("Token revoked");
-      router.refresh();
-    },
-    onError: (error) => toast.error(error.message),
-  });
+  const revoke = useMutation(
+    trpc.adminTokens.revoke.mutationOptions({
+      onSuccess: () => {
+        toast.success("Token revoked");
+        router.refresh();
+      },
+      onError: (error) => toast.error(error.message),
+    }),
+  );
 
   return (
     <Table>

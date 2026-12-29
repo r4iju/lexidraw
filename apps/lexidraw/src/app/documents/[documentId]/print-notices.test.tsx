@@ -1,3 +1,4 @@
+import { createTRPCClient } from "@trpc/client";
 import { expect, mock, test } from "bun:test";
 import { AccessLevel, PublicAccess } from "@packages/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -5,7 +6,8 @@ import { observable } from "@trpc/server/observable";
 import { SessionProvider } from "next-auth/react";
 import { act } from "react";
 import { installDom, render } from "~/test/dom";
-import { api } from "~/trpc/react";
+import { TRPCProvider } from "~/trpc/react";
+import type { AppRouter } from "~/server/api/root";
 
 installDom("https://app.test/documents/doc");
 Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
@@ -75,13 +77,13 @@ async function wordsIn(renderMode: "view" | "print" | "screenshot") {
   const query = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
-  const client = api.createClient({
+  const client = createTRPCClient<AppRouter>({
     links: [() => () => observable(() => {})],
   });
   const view = await render(
     <SessionProvider session={null} refetchOnWindowFocus={false}>
       <QueryClientProvider client={query}>
-        <api.Provider client={client} queryClient={query}>
+        <TRPCProvider trpcClient={client} queryClient={query}>
           <DocumentEditor
             entity={entity}
             iceServers={[]}
@@ -89,7 +91,7 @@ async function wordsIn(renderMode: "view" | "print" | "screenshot") {
             signedIn={false}
             renderMode={renderMode}
           />
-        </api.Provider>
+        </TRPCProvider>
       </QueryClientProvider>
     </SessionProvider>,
   );

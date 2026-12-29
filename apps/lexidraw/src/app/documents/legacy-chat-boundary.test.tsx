@@ -2,8 +2,9 @@ import { act } from "react";
 import { expect, test } from "bun:test";
 import superjson from "superjson";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { httpBatchLink } from "@trpc/client";
-import { api } from "~/trpc/react";
+import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import { TRPCProvider } from "~/trpc/react";
+import type { AppRouter } from "~/server/api/root";
 import { installDom, render } from "~/test/dom";
 import { useLLM, LLMProvider } from "./[documentId]/context/llm-context";
 installDom("http://localhost");
@@ -41,7 +42,7 @@ test("migrated chat delivers incremental updates through the injected selected s
     return null;
   }
   const query = new QueryClient();
-  const client = api.createClient({
+  const client = createTRPCClient<AppRouter>({
     links: [
       httpBatchLink({
         url: "http://localhost/api/trpc",
@@ -50,8 +51,8 @@ test("migrated chat delivers incremental updates through the injected selected s
     ],
   });
   const view = await render(
-    <api.Provider client={client} queryClient={query}>
-      <QueryClientProvider client={query}>
+    <QueryClientProvider client={query}>
+      <TRPCProvider trpcClient={client} queryClient={query}>
         <LLMProvider
           initialConfig={{ chat: config, agent: config, autocomplete: config }}
           chatRuntime={{
@@ -67,8 +68,8 @@ test("migrated chat delivers incremental updates through the injected selected s
         >
           <Consumer />
         </LLMProvider>
-      </QueryClientProvider>
-    </api.Provider>,
+      </TRPCProvider>
+    </QueryClientProvider>,
   );
   try {
     await act(async () => {

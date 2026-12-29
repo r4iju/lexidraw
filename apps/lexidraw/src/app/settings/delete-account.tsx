@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { signOut } from "next-auth/react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
@@ -16,7 +17,7 @@ import {
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import {
   type AccountIdentity,
   confirmsDeletion,
@@ -25,8 +26,9 @@ import {
 
 /** Lives inside the dialog's content, so closing the dialog clears it. */
 function ConfirmDeletion({ account }: { account: AccountIdentity }) {
+  const trpc = useTRPC();
   const [typed, setTyped] = useState("");
-  const remove = api.auth.deleteAccount.useMutation();
+  const remove = useMutation(trpc.auth.deleteAccount.mutationOptions());
   const expected = deletionConfirmation(account);
   const confirmed = confirmsDeletion(account, typed);
   // Stays busy after the account is gone, while signing out leaves the page.

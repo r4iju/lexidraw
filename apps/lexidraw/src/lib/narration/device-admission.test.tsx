@@ -56,37 +56,40 @@ const source = mock(async () => {
   });
   return "Late original document";
 });
-const utils = {
+const trpc = {
   deviceNarration: {
-    source: { fetch: source },
-    saved: { invalidate: async () => {} },
-  },
-};
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => utils,
-    deviceNarration: {
-      capability: {
-        useQuery: () => ({
-          data: { available: true },
-          error: null,
-          isPending: false,
-          refetch: async () => {},
-        }),
-      },
-      saved: {
-        useQuery: () => ({
-          data: null,
-          error: null,
-          isPending: false,
-          isLoading: false,
-        }),
-      },
-      save: {
-        useMutation: () => ({ mutateAsync: async () => ({ id: "saved" }) }),
-      },
+    source: { queryOptions: () => ({ queryFn: source }) },
+    capability: {
+      queryOptions: () => ({
+        data: { available: true },
+        error: null,
+        isPending: false,
+        refetch: async () => {},
+      }),
+    },
+    saved: {
+      queryFilter: () => ({}),
+      queryOptions: () => ({
+        data: null,
+        error: null,
+        isPending: false,
+        isLoading: false,
+      }),
+    },
+    save: {
+      mutationOptions: () => ({ mutateAsync: async () => ({ id: "saved" }) }),
     },
   },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+const queryClient = {
+  fetchQuery: (options: { queryFn: typeof source }) => options.queryFn(),
+  invalidateQueries: async () => {},
+};
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (result: unknown) => result,
+  useMutation: (result: unknown) => result,
+  useQueryClient: () => queryClient,
 }));
 const { DeviceNarrationPanel } = await import("./device-panel");
 test("unmount during original document read cannot admit late narration", async () => {

@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $wrapNodeInElement } from "@lexical/utils";
 import {
@@ -34,7 +35,7 @@ import { useEntityId } from "~/hooks/use-entity-id";
 import { INSERT_IMAGE_COMMAND } from "./commands";
 import type { TRPCClientErrorLike } from "@trpc/client";
 import type { AppRouter } from "~/server/api/root";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { LinkNode } from "@lexical/link";
@@ -150,11 +151,14 @@ export function InsertImageUnsplashDialogBody({
 }: {
   onImageSelect: (image: UnsplashImageResult) => void;
 }) {
+  const trpc = useTRPC();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState(query);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
-  const searchMutation = api.image.searchUnsplash.useMutation();
+  const searchMutation = useMutation(
+    trpc.image.searchUnsplash.mutationOptions(),
+  );
   const [results, setResults] = useState<UnsplashImageResult[]>([]);
 
   useEffect(() => {
@@ -357,11 +361,14 @@ export function InsertImageDialog({
   onClose: () => void;
   onInsert: (payload: InsertImagePayload) => void;
 }): React.JSX.Element {
+  const trpc = useTRPC();
   const [mode, setMode] = useState<
     null | "url" | "file" | "unsplash" | "generate"
   >(null);
   const { insertImageNode } = useLexicalImageInsertion();
-  const trackDownloadMutation = api.image.trackUnsplashDownload.useMutation();
+  const trackDownloadMutation = useMutation(
+    trpc.image.trackUnsplashDownload.mutationOptions(),
+  );
 
   const {
     generateAndInsertImage,

@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { TRPCClientError } from "@trpc/client";
 import {
   createContext,
@@ -15,7 +16,7 @@ import type {
   SyncedEditor,
 } from "~/lib/open-entity-sync";
 import { announcedSync, syncToastIds } from "~/lib/open-entity-toasts";
-import { api } from "~/trpc/react";
+import { useTRPC, useTRPCClient } from "~/trpc/react";
 
 /**
  * How often a visible editor asks whether its entity moved, on top of asking
@@ -55,10 +56,12 @@ export function useOpenEntity(
   entity: { id: string; updatedAt: Date; elements: string },
   noun: Noun,
 ): OpenEntity {
-  const utils = api.useUtils();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const trpcClient = useTRPCClient();
   const [open] = useState(() => {
     const resumers = new Set<() => void>();
-    const sync = createSync(entity, noun, utils, () => {
+    const sync = createSync(entity, noun, trpc, queryClient, trpcClient, () => {
       for (const resume of resumers) resume();
     });
     return { sync, noun, resumers };
@@ -145,7 +148,9 @@ function hasCode(error: unknown, code: "NOT_FOUND" | "CONFLICT"): boolean {
 function createSync(
   entity: { id: string; updatedAt: Date; elements: string },
   noun: Noun,
-  utils: ReturnType<typeof api.useUtils>,
+  trpc: ReturnType<typeof useTRPC>,
+  queryClient: QueryClient,
+  trpcClient: ReturnType<typeof useTRPCClient>,
   onSavesResumed: () => void,
 ): OpenEntitySync {
   return announcedSync({
@@ -153,9 +158,11 @@ function createSync(
     source: {
       updatedAt: async () => {
         try {
-          const revision = await utils.entities.revision.fetch(
-            { id: entity.id },
-            { staleTime: 0 },
+          const revision = await queryClient.fetchQuery(
+            trpc.entities.revision.queryOptions(
+              { id: entity.id },
+              { staleTime: 0 },
+            ),
           );
           return revision.updatedAt;
         } catch (error) {
@@ -165,15 +172,14 @@ function createSync(
         }
       },
       load: async () => {
-        const stored = await utils.entities.load.fetch(
-          { id: entity.id },
-          { staleTime: 0 },
+        const stored = await queryClient.fetchQuery(
+          trpc.entities.load.queryOptions({ id: entity.id }, { staleTime: 0 }),
         );
         return { updatedAt: stored.updatedAt, elements: stored.elements };
       },
       save: async ({ elements, appState }, ifUnmodifiedSince, signal) => {
         try {
-          const saved = await utils.client.entities.save.mutate(
+          const saved = await trpcClient.entities.save.mutate(
             {
               id: entity.id,
               entityType: noun,

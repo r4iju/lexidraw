@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -19,7 +20,7 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import type { RouterOutputs } from "~/trpc/shared";
 import { type SettingsInput, TTS_DEFAULTS } from "./schema";
 
@@ -324,14 +325,17 @@ export function SettingsForm(props: Props) {
 
 /** Settings, wired to the server and to the signed-in session. */
 export function SettingsFormSection(props: Omit<Props, "onSave">) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const { update } = useSession();
-  const utils = api.useUtils();
-  const save = api.auth.updateProfile.useMutation({
-    onSuccess: async () => {
-      await utils.auth.getProfile.invalidate();
-      await utils.config.invalidate();
-    },
-  });
+  const save = useMutation(
+    trpc.auth.updateProfile.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries(trpc.auth.getProfile.queryFilter());
+        await queryClient.invalidateQueries(trpc.config.pathFilter());
+      },
+    }),
+  );
   return (
     <SettingsForm
       {...props}
@@ -348,7 +352,7 @@ export function SettingsFormSection(props: Omit<Props, "onSave">) {
         // however little, `update` has the server read them again; without,
         // it only fetches the session as it was.
         await update({});
-        await utils.config.invalidate();
+        await queryClient.invalidateQueries(trpc.config.pathFilter());
         toast.success("Settings saved.");
       }}
     />

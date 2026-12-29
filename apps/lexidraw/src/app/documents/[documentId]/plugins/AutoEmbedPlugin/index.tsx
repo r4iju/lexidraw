@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import type { LexicalEditor } from "lexical";
 import {
   AutoEmbedOption,
@@ -36,7 +37,7 @@ import {
   INSERT_ARTICLE_ENTITY_COMMAND,
   INSERT_ARTICLE_URL_COMMAND,
 } from "../ArticlePlugin";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { FileText } from "lucide-react";
 import Image from "next/image";
 import { useIsDarkTheme } from "~/components/theme/theme-provider";
@@ -254,6 +255,7 @@ export function AutoEmbedDialog({
   embedConfig: PlaygroundEmbedConfig;
   onClose: () => void;
 }): React.JSX.Element {
+  const trpc = useTRPC();
   const [text, setText] = useState("");
   const [editor] = useLexicalComposerContext();
   const [embedResult, setEmbedResult] = useState<EmbedMatchResult | null>(null);
@@ -271,23 +273,31 @@ export function AutoEmbedDialog({
   >("updatedAt");
   const [sortOrder, setSortOrder] = useReactState<"asc" | "desc">("desc");
 
-  const userTags = api.entities.getUserTags.useQuery(undefined, {
-    enabled: isArticle && tab === "saved",
-  });
-  const savedSearch = api.entities.search.useQuery(
-    { query: savedQuery },
-    { enabled: isArticle && tab === "saved" && savedQuery.trim().length > 0 },
+  const userTags = useQuery(
+    trpc.entities.getUserTags.queryOptions(undefined, {
+      enabled: isArticle && tab === "saved",
+    }),
   );
-  const savedList = api.entities.list.useQuery(
-    {
-      sortBy,
-      sortOrder,
-      tagNames: selectedTags,
-      includeArchived,
-      onlyFavorites,
-      entityTypes: ["url"],
-    },
-    { enabled: isArticle && tab === "saved" && savedQuery.trim().length === 0 },
+  const savedSearch = useQuery(
+    trpc.entities.search.queryOptions(
+      { query: savedQuery },
+      { enabled: isArticle && tab === "saved" && savedQuery.trim().length > 0 },
+    ),
+  );
+  const savedList = useQuery(
+    trpc.entities.list.queryOptions(
+      {
+        sortBy,
+        sortOrder,
+        tagNames: selectedTags,
+        includeArchived,
+        onlyFavorites,
+        entityTypes: ["url"],
+      },
+      {
+        enabled: isArticle && tab === "saved" && savedQuery.trim().length === 0,
+      },
+    ),
   );
 
   type SavedEntity = {

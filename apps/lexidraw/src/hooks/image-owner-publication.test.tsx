@@ -79,54 +79,57 @@ mock.module("~/lib/narration/device-store", () => ({
     };
   },
 }));
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => ({
-      pro: { status: { invalidate: async () => {} } },
-      entities: { invalidate: async () => {} },
-    }),
-    auth: {
-      getPowerPreference: {
-        useQuery: () => ({
-          data: { mode: "local" },
-          error: null,
-          isPending: false,
-          refetch: async () => {},
-        }),
-      },
-    },
-    entities: {
-      commitGeneratedThumbnail: {
-        useMutation: () => ({
-          mutateAsync: async () => {
-            throw Error("No thumbnail commit in this recovery fixture");
-          },
-        }),
-      },
-    },
-    imagePower: {
-      capability: {
-        useQuery: () => ({
-          data: { available: false },
-          error: null,
-          isPending: false,
-          refetch: async () => {},
-        }),
-      },
-      ...Object.fromEntries(
-        ["generate", "save", "cancel"].map((name) => [
-          name,
-          {
-            useMutation: () => ({
-              mutateAsync: async () => {
-                throw new Error("No synthetic server dispatch expected");
-              },
-            }),
-          },
-        ]),
-      ),
+const trpc = {
+  auth: {
+    getPowerPreference: {
+      queryOptions: () => ({
+        data: { mode: "local" },
+        error: null,
+        isPending: false,
+        refetch: async () => {},
+      }),
     },
   },
+  entities: {
+    pathFilter: () => ({}),
+    commitGeneratedThumbnail: {
+      mutationOptions: () => ({
+        mutateAsync: async () => {
+          throw Error("No thumbnail commit in this recovery fixture");
+        },
+      }),
+    },
+  },
+  imagePower: {
+    capability: {
+      queryOptions: () => ({
+        data: { available: false },
+        error: null,
+        isPending: false,
+        refetch: async () => {},
+      }),
+    },
+    ...Object.fromEntries(
+      ["generate", "save", "cancel"].map((name) => [
+        name,
+        {
+          mutationOptions: () => ({
+            mutateAsync: async () => {
+              throw new Error("No synthetic server dispatch expected");
+            },
+          }),
+        },
+      ]),
+    ),
+  },
+  pro: { status: { queryFilter: () => ({}) } },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+const queryClient = { invalidateQueries: async () => {} };
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (result: unknown) => result,
+  useMutation: (result: unknown) => result,
+  useQueryClient: () => queryClient,
 }));
 const {
   commitBrowserByok,

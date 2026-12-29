@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { MenuIcon, LoaderCircleIcon, RefreshCwIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import {
@@ -16,7 +17,7 @@ import RenameEntityModal from "~/app/dashboard/_actions/rename-modal";
 import DeleteEntityModal from "~/app/dashboard/_actions/delete-entity";
 import TagEntityModal from "~/app/dashboard/_actions/tag-modal";
 import type { RouterOutputs } from "~/trpc/shared";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import Link from "next/link";
 import { revalidateUrl } from "./actions";
 import { useRouter } from "next/navigation";
@@ -35,20 +36,23 @@ export default function UrlOptionsDropdown({
   entity,
   onChangeUrl,
 }: Props) {
+  const trpc = useTRPC();
   const router = useRouter();
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isTagOpen, setIsTagOpen] = useState(false);
-  const { mutate: refresh, isPending } = api.entities.distillUrl.useMutation({
-    onSuccess: async () => {
-      toast.success(`Refreshed the text of “${entity.title}”.`);
-      await revalidateUrl(entity.id);
-    },
-    onError: (error) =>
-      toast.error("Couldn’t read the page. Try again.", {
-        description: error.message,
-      }),
-  });
+  const { mutate: refresh, isPending } = useMutation(
+    trpc.entities.distillUrl.mutationOptions({
+      onSuccess: async () => {
+        toast.success(`Refreshed the text of “${entity.title}”.`);
+        await revalidateUrl(entity.id);
+      },
+      onError: (error) =>
+        toast.error("Couldn’t read the page. Try again.", {
+          description: error.message,
+        }),
+    }),
+  );
 
   const handleRefresh = () => {
     refresh({ id: entity.id });

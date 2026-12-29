@@ -1,6 +1,7 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { tool } from "ai";
 import { z } from "zod";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { ExtractWebpageContentSchema } from "@packages/types";
 
 export const WEB_TOOL_LABELS: Record<string, string | undefined> = {
@@ -33,9 +34,11 @@ export const WEB_TOOL_FORMATTERS: Record<
 };
 
 export function useWebTools() {
-  const utils = api.useUtils();
-  const extractWebpageContentMutation =
-    api.web.extractWebpageContent.useMutation();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const extractWebpageContentMutation = useMutation(
+    trpc.web.extractWebpageContent.mutationOptions(),
+  );
 
   const googleSearch = tool({
     description:
@@ -56,12 +59,14 @@ export function useWebTools() {
       safe: z.enum(["active", "off"]).optional().describe("Safe search mode."),
     }),
     execute: async ({ query, num, site, safe }) => {
-      const res = await utils.web.googleSearch.fetch({
-        query,
-        num,
-        site,
-        safe,
-      });
+      const res = await queryClient.fetchQuery(
+        trpc.web.googleSearch.queryOptions({
+          query,
+          num,
+          site,
+          safe,
+        }),
+      );
       return {
         success: true,
         content: {

@@ -65,59 +65,66 @@ const { useSyncExternalStore } = await import("react");
 mock.module("next-auth/react", () => ({
   useSession: () => ({ data: null, status: "unauthenticated" }),
 }));
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => ({ config: { getAudioConfig: { invalidate() {} } } }),
-    config: {
-      getAudioConfig: { useQuery: () => ({ data: undefined }) },
-      updateAudioConfig: { useMutation: () => ({ mutate() {} }) },
+const trpc = {
+  config: {
+    getAudioConfig: {
+      queryKey: () => ["audio-config"],
+      queryOptions: () => () => ({ data: undefined }),
     },
-    narration: {
-      capability: {
-        useQuery: () => ({
-          data: { available: false, fixture: false, reason: "Unavailable" },
-          isPending: false,
-        }),
-      },
-      latest: { useQuery: () => ({ data: null, isPending: false }) },
-      quote: { useQuery: () => ({ isPending: true }) },
-      operation: { useQuery: () => ({ isPending: true }) },
-      saved: { useQuery: () => ({ isPending: true }) },
-      generate: { useMutation: () => ({ mutate() {} }) },
-      cancel: { useMutation: () => ({ mutate() {} }) },
+    updateAudioConfig: { mutationOptions: () => ({ mutate() {} }) },
+  },
+  narration: {
+    capability: {
+      queryOptions: () => () => ({
+        data: { available: false, fixture: false, reason: "Unavailable" },
+        isPending: false,
+      }),
     },
-    tts: {
-      startDocumentTts: {
-        useMutation: () => ({ mutateAsync: async () => ({}) }),
+    latest: { queryOptions: () => () => ({ data: null, isPending: false }) },
+    quote: { queryOptions: () => () => ({ isPending: true }) },
+    operation: { queryOptions: () => () => ({ isPending: true }) },
+    saved: { queryOptions: () => () => ({ isPending: true }) },
+    generate: { mutationOptions: () => ({ mutate() {} }) },
+    cancel: { mutationOptions: () => ({ mutate() {} }) },
+  },
+  tts: {
+    startDocumentTts: {
+      mutationOptions: () => ({ mutateAsync: async () => ({}) }),
+    },
+    getDocumentTtsStatus: {
+      queryOptions: () => () => {
+        useSyncExternalStore(subscribe, () => server.version);
+        const status = server.status;
+        return {
+          data: status ? { status } : undefined,
+          error: server.statusError,
+          isPending: server.statusPending,
+          isLoading: server.statusPending,
+          refetch: retryStatus,
+        };
       },
-      getDocumentTtsStatus: {
-        useQuery: () => {
-          useSyncExternalStore(subscribe, () => server.version);
-          const status = server.status;
-          return {
-            data: status ? { status } : undefined,
-            error: server.statusError,
-            isPending: server.statusPending,
-            isLoading: server.statusPending,
-            refetch: retryStatus,
-          };
-        },
-      },
-      getDocumentTtsManifest: {
-        useQuery: () => {
-          useSyncExternalStore(subscribe, () => server.version);
-          const segments = server.segments;
-          return {
-            data: segments ? { segments } : undefined,
-            refetch: retryManifest,
-            error: server.manifestError,
-            isPending: server.manifestPending,
-            isLoading: server.manifestPending,
-          };
-        },
+    },
+    getDocumentTtsManifest: {
+      queryOptions: () => () => {
+        useSyncExternalStore(subscribe, () => server.version);
+        const segments = server.segments;
+        return {
+          data: segments ? { segments } : undefined,
+          refetch: retryManifest,
+          error: server.manifestError,
+          isPending: server.manifestPending,
+          isLoading: server.manifestPending,
+        };
       },
     },
   },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+const queryClient = { setQueryData: () => {} };
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (useResult: () => unknown) => useResult(),
+  useMutation: (result: unknown) => result,
+  useQueryClient: () => queryClient,
 }));
 mock.module("../utils/markdown", () => ({
   useMarkdownTools: () => ({ convertEditorStateToMarkdown: () => "" }),
