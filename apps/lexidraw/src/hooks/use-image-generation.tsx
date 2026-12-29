@@ -1,3 +1,4 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   useCallback,
@@ -10,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { useSession } from "next-auth/react";
 import {
   useBrowserByok,
@@ -112,6 +113,8 @@ export function ImageGenerationProvider({
   signedIn: boolean;
   children: ReactNode;
 }) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const identity = useSession();
   const accountId =
     identity.status === "authenticated" ? identity.data.user.id : undefined;
@@ -128,12 +131,16 @@ export function ImageGenerationProvider({
     return byok;
   }, [byok, accountId, generation]);
   const authenticated = signedIn && identity.status === "authenticated";
-  const source = api.auth.getPowerPreference.useQuery(undefined, {
-    enabled: authenticated,
-  });
-  const capability = api.imagePower.capability.useQuery(undefined, {
-    enabled: authenticated,
-  });
+  const source = useQuery(
+    trpc.auth.getPowerPreference.queryOptions(undefined, {
+      enabled: authenticated,
+    }),
+  );
+  const capability = useQuery(
+    trpc.imagePower.capability.queryOptions(undefined, {
+      enabled: authenticated,
+    }),
+  );
   const preference = queryAccess(source, authenticated, "AI power preference");
   const access = queryAccess(capability, authenticated, "Image capability");
   const generationAccess: ImageGenerationAccess = !authenticated
@@ -183,24 +190,36 @@ export function ImageGenerationProvider({
       );
     return { preference: preference.data, capability: access.data };
   }
-  const utils = api.useUtils();
-  const generate = api.imagePower.generate.useMutation({
-    onSettled: () => utils.pro.status.invalidate(),
-  });
-  const save = api.imagePower.save.useMutation({
-    onSuccess: () => utils.entities.invalidate(),
-  });
-  const commitThumbnail = api.entities.commitGeneratedThumbnail.useMutation({
-    onSuccess: () => utils.entities.invalidate(),
-  });
-  const cancel = api.imagePower.cancel.useMutation({
-    onSettled: (_data, _error, input) =>
-      Promise.all([
-        utils.pro.status.invalidate(),
-        utils.imagePower.operation.invalidate({ id: input.id }),
-        utils.imagePower.current.invalidate(),
-      ]),
-  });
+  const generate = useMutation(
+    trpc.imagePower.generate.mutationOptions({
+      onSettled: () =>
+        queryClient.invalidateQueries(trpc.pro.status.queryFilter()),
+    }),
+  );
+  const save = useMutation(
+    trpc.imagePower.save.mutationOptions({
+      onSuccess: () =>
+        queryClient.invalidateQueries(trpc.entities.pathFilter()),
+    }),
+  );
+  const commitThumbnail = useMutation(
+    trpc.entities.commitGeneratedThumbnail.mutationOptions({
+      onSuccess: () =>
+        queryClient.invalidateQueries(trpc.entities.pathFilter()),
+    }),
+  );
+  const cancel = useMutation(
+    trpc.imagePower.cancel.mutationOptions({
+      onSettled: (_data, _error, input) =>
+        Promise.all([
+          queryClient.invalidateQueries(trpc.pro.status.queryFilter()),
+          queryClient.invalidateQueries(
+            trpc.imagePower.operation.queryFilter({ id: input.id }),
+          ),
+          queryClient.invalidateQueries(trpc.imagePower.current.queryFilter()),
+        ]),
+    }),
+  );
   const ports = {
     source: () => powerPreference(assertReady().preference),
     availability: () => assertReady().capability,
@@ -220,9 +239,11 @@ export function ImageGenerationProvider({
     },
     readPro: async (key: string) => {
       assertOwner();
-      const operation = await utils.imagePower.current.fetch({
-        idempotencyKey: key,
-      });
+      const operation = await queryClient.fetchQuery(
+        trpc.imagePower.current.queryOptions({
+          idempotencyKey: key,
+        }),
+      );
       assertOwner();
       return operation;
     },
@@ -407,7 +428,9 @@ export function ImageGenerationProvider({
         saveThumbnail: async (identity) => {
           assertOwner();
           const expected = ThumbnailSnapshot.parse(
-            await utils.entities.generatedThumbnail.fetch({ entityId }),
+            await queryClient.fetchQuery(
+              trpc.entities.generatedThumbnail.queryOptions({ entityId }),
+            ),
           );
           assertOwner();
           return flow.commitThumbnail(
@@ -424,7 +447,9 @@ export function ImageGenerationProvider({
               assertOwner();
               const parsed = ThumbnailReceipt.parse(receipt);
               const current = ThumbnailSnapshot.parse(
-                await utils.entities.generatedThumbnail.fetch({ entityId }),
+                await queryClient.fetchQuery(
+                  trpc.entities.generatedThumbnail.queryOptions({ entityId }),
+                ),
               );
               assertOwner();
               if (

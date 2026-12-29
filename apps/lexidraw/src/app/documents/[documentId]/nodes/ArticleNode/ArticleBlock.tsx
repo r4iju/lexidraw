@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery, useMutation } from "@tanstack/react-query";
 import type { NodeKey } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
@@ -11,7 +12,7 @@ import type { ArticleNodeData, ArticleDistilled } from "@packages/types";
 import { Button } from "~/components/ui/button";
 import { entityHref } from "~/lib/entity-types";
 import { cn } from "~/lib/utils";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import {
   Link2,
   Link2Off,
@@ -54,6 +55,7 @@ export function ArticleBlock({
   nodeKey: NodeKey;
   data: ArticleNodeData;
 }) {
+  const trpc = useTRPC();
   const [editor] = useLexicalComposerContext();
   const isEditable = useLexicalEditable();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -64,11 +66,15 @@ export function ArticleBlock({
   const distilled = data.mode === "url" ? data.distilled : data.snapshot;
 
   const entityId = data.mode === "entity" ? data.entityId : undefined;
-  const entityQuery = api.entities.load.useQuery(
-    { id: entityId ?? "" },
-    { enabled: Boolean(entityId) },
+  const entityQuery = useQuery(
+    trpc.entities.load.queryOptions(
+      { id: entityId ?? "" },
+      { enabled: Boolean(entityId) },
+    ),
   );
-  const extractMutation = api.articles.extractFromUrl.useMutation();
+  const extractMutation = useMutation(
+    trpc.articles.extractFromUrl.mutationOptions(),
+  );
 
   const saved = useMemo(
     () =>

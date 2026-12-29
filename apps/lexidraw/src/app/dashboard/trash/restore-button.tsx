@@ -1,8 +1,9 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import type { RouterOutputs } from "~/trpc/shared";
 import { revalidateDashboard } from "../server-actions";
 
@@ -12,7 +13,10 @@ type Props = {
 
 /** Takes a file out of the Trash and says where it went back to. */
 export function RestoreButton({ file }: Props) {
-  const { mutate: restore, isPending } = api.entities.restore.useMutation();
+  const trpc = useTRPC();
+  const { mutate: restore, isPending } = useMutation(
+    trpc.entities.restore.mutationOptions(),
+  );
 
   const handleRestore = () =>
     restore(

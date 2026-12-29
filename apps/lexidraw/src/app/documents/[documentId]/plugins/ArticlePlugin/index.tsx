@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { $insertNodes, createCommand, type LexicalCommand } from "lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useEffect, useMemo, useState } from "react";
@@ -13,7 +14,7 @@ import {
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { Button } from "~/components/ui/button";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { ArticleNode } from "../../nodes/ArticleNode/ArticleNode";
 import type { ArticleDistilled } from "@packages/types";
 
@@ -23,26 +24,31 @@ export const INSERT_ARTICLE_ENTITY_COMMAND: LexicalCommand<string> =
   createCommand();
 
 export default function ArticlePlugin(): React.JSX.Element | null {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const [editor] = useLexicalComposerContext();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [tab, setTab] = useState<"url" | "saved">("url");
-  const extract = api.articles.extractFromUrl.useMutation();
-  const utils = api.useUtils();
+  const extract = useMutation(trpc.articles.extractFromUrl.mutationOptions());
   const [query, setQuery] = useState("");
-  const searchQuery = api.entities.search.useQuery(
-    { query },
-    { enabled: open && tab === "saved" && query.trim().length > 0 },
+  const searchQuery = useQuery(
+    trpc.entities.search.queryOptions(
+      { query },
+      { enabled: open && tab === "saved" && query.trim().length > 0 },
+    ),
   );
-  const listRecent = api.entities.list.useQuery(
-    {
-      includeArchived: false,
-      onlyFavorites: false,
-      sortBy: "updatedAt",
-      sortOrder: "desc",
-      entityTypes: ["url"],
-    },
-    { enabled: open && tab === "saved" && query.trim().length === 0 },
+  const listRecent = useQuery(
+    trpc.entities.list.queryOptions(
+      {
+        includeArchived: false,
+        onlyFavorites: false,
+        sortBy: "updatedAt",
+        sortOrder: "desc",
+        entityTypes: ["url"],
+      },
+      { enabled: open && tab === "saved" && query.trim().length === 0 },
+    ),
   );
   const savedArticles = useMemo(() => {
     const items =
@@ -183,9 +189,11 @@ export default function ArticlePlugin(): React.JSX.Element | null {
                     className="w-full text-left px-3 py-2 hover:bg-accent"
                     onClick={async () => {
                       try {
-                        const entity = await utils.entities.load.fetch({
-                          id: e.id,
-                        });
+                        const entity = await queryClient.fetchQuery(
+                          trpc.entities.load.queryOptions({
+                            id: e.id,
+                          }),
+                        );
                         let snapshot:
                           | Pick<
                               ArticleDistilled,

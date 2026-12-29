@@ -3,7 +3,7 @@
 import type { WebRtcMessage } from "@packages/types";
 import { TRPCClientError } from "@trpc/client";
 import { useMemo } from "react";
-import { api } from "~/trpc/react";
+import { useTRPCClient } from "~/trpc/react";
 
 export type DirectedSignal = {
   type: "offer" | "answer" | "iceCandidate";
@@ -33,9 +33,9 @@ export function useRoomSignaling(
   entityId: string,
   peer: string,
 ): RoomSignaling {
-  const utils = api.useUtils();
+  const trpcClient = useTRPCClient();
   return useMemo(() => {
-    const rooms = utils.client.rooms;
+    const rooms = trpcClient.rooms;
     return {
       open({ onMessage, onClosed }) {
         const subscription = rooms.signals.subscribe(
@@ -56,5 +56,5 @@ export function useRoomSignaling(
       send: (signal) => rooms.signal.mutate({ entityId, peer, ...signal }),
       leave: () => rooms.leave.mutate({ entityId, peer }),
     };
-  }, [utils, entityId, peer]);
+  }, [trpcClient, entityId, peer]);
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState, useId } from "react";
 import {
   Dialog,
@@ -12,7 +13,7 @@ import {
 import { Input } from "~/components/ui/input";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { toast } from "sonner";
 import { v4 as uuidv4 } from "uuid";
 import { revalidateDashboard } from "../server-actions";
@@ -28,7 +29,8 @@ export default function CreateUrlModal({
   open,
   onOpenChange,
 }: Props) {
-  const utils = api.useUtils();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const [url, setUrl] = useState("");
   const urlId = useId();
 
@@ -47,26 +49,32 @@ export default function CreateUrlModal({
     return url.includes("://") ? url : `https://${url}`;
   }, [url]);
 
-  const createMutation = api.entities.create.useMutation({
-    onError(error) {
-      toast.error("Couldn’t save the link. Try again.", {
-        description: error.message,
-      });
-    },
-  });
+  const createMutation = useMutation(
+    trpc.entities.create.mutationOptions({
+      onError(error) {
+        toast.error("Couldn’t save the link. Try again.", {
+          description: error.message,
+        });
+      },
+    }),
+  );
 
-  const distillMutation = api.entities.distillUrl.useMutation({
-    async onSuccess() {
-      await utils.entities.list.invalidate({ parentId: parentId ?? undefined });
-      toast.success("Saved the link and its text.");
-      onOpenChange(false);
-    },
-    onError(error) {
-      toast.error("Saved the link, but couldn’t read the page.", {
-        description: error.message,
-      });
-    },
-  });
+  const distillMutation = useMutation(
+    trpc.entities.distillUrl.mutationOptions({
+      async onSuccess() {
+        await queryClient.invalidateQueries(
+          trpc.entities.list.queryFilter({ parentId: parentId ?? undefined }),
+        );
+        toast.success("Saved the link and its text.");
+        onOpenChange(false);
+      },
+      onError(error) {
+        toast.error("Saved the link, but couldn’t read the page.", {
+          description: error.message,
+        });
+      },
+    }),
+  );
 
   const isSaving = createMutation.isPending || distillMutation.isPending;
 

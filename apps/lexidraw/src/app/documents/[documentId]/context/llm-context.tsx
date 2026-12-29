@@ -1,9 +1,10 @@
 "use client";
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useState, useRef, useEffect } from "react";
 import type { PropsWithChildren } from "react";
 import { useSession } from "next-auth/react";
-import { api } from "~/trpc/react";
+import { useTRPC, useTRPCClient } from "~/trpc/react";
 import {
   useBrowserByok,
   browserByokAccount,
@@ -191,15 +192,20 @@ function SelectedRuntimeProvider(props: LLMProviderProps) {
 function AccountRuntimeProvider(
   props: LLMProviderProps & { authenticated: boolean },
 ) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const trpcClient = useTRPCClient();
   const identity = useSession();
   const accountId =
     identity.status === "authenticated" ? identity.data.user.id : undefined;
   const session = useBrowserByok(accountId);
   const generation = browserByokSessionGeneration();
   const submission = useRef(new OwnedChatSubmission());
-  const power = api.auth.getPowerPreference.useQuery(undefined, {
-    enabled: props.authenticated,
-  });
+  const power = useQuery(
+    trpc.auth.getPowerPreference.queryOptions(undefined, {
+      enabled: props.authenticated,
+    }),
+  );
   const preference = queryAccess(
     power,
     props.authenticated,
@@ -209,10 +215,11 @@ function AccountRuntimeProvider(
     props.authenticated &&
     preference.kind === "ready" &&
     preference.data.mode === "pro";
-  const capability = api.pro.chatCapability.useQuery(undefined, {
-    enabled: capabilityEnabled,
-  });
-  const utils = api.useUtils();
+  const capability = useQuery(
+    trpc.pro.chatCapability.queryOptions(undefined, {
+      enabled: capabilityEnabled,
+    }),
+  );
   const access = queryAccess(
     capability,
     capabilityEnabled,
@@ -272,7 +279,7 @@ function AccountRuntimeProvider(
       try {
         if (!props.documentId)
           throw new Error("Document chat context unavailable.");
-        const owned = await utils.client.pro.chatCurrent.query({
+        const owned = await trpcClient.pro.chatCurrent.query({
           documentId: props.documentId,
         });
         if (
@@ -286,12 +293,12 @@ function AccountRuntimeProvider(
         return await runChat(
           input,
           proChatPort(input, {
-            quote: (input) => utils.client.pro.chatQuote.mutate(input),
+            quote: (input) => trpcClient.pro.chatQuote.mutate(input),
             confirm,
             accept: (input) => {
               if (!props.documentId)
                 throw new Error("Document chat context unavailable.");
-              return utils.client.pro.chatAccept.mutate({
+              return trpcClient.pro.chatAccept.mutate({
                 ...input,
                 documentId: props.documentId,
               });
@@ -299,7 +306,7 @@ function AccountRuntimeProvider(
             recover: (input) => {
               if (!props.documentId)
                 throw new Error("Document chat context unavailable.");
-              return utils.client.pro.chatRecovery.query({
+              return trpcClient.pro.chatRecovery.query({
                 ...input,
                 documentId: props.documentId,
               });
@@ -307,7 +314,7 @@ function AccountRuntimeProvider(
             cancel: (id) => {
               if (!props.documentId)
                 throw new Error("Document chat context unavailable.");
-              return utils.client.pro.chatCancel.mutate({
+              return trpcClient.pro.chatCancel.mutate({
                 id,
                 documentId: props.documentId,
               });
@@ -321,9 +328,9 @@ function AccountRuntimeProvider(
         );
       } finally {
         await Promise.all([
-          utils.pro.status.invalidate(),
-          utils.pro.chatCurrent.invalidate(),
-          utils.pro.chatUnscoped.invalidate(),
+          queryClient.invalidateQueries(trpc.pro.status.queryFilter()),
+          queryClient.invalidateQueries(trpc.pro.chatCurrent.queryFilter()),
+          queryClient.invalidateQueries(trpc.pro.chatUnscoped.queryFilter()),
         ]);
       }
     },

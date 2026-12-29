@@ -19,47 +19,57 @@ mock.module("next-auth/react", () => ({
     data: { user: { id: account } },
   }),
 }));
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => ({
-      pro: {
-        chatCurrent: { invalidate: async () => {} },
-        status: { invalidate: async () => {} },
-      },
-    }),
-    pro: {
-      chatUnscoped: {
-        useQuery: () => ({
-          data: [],
-          isPending: false,
-          isError: false,
-          refetch: read,
-        }),
-      },
-      cancel: {
-        useMutation: () => ({
-          mutateAsync: cancel,
-          isError: false,
-          isPending: false,
-        }),
-      },
-      chatCurrent: {
-        useQuery: () => ({
-          data: operations,
-          isPending: false,
-          isError: false,
-          refetch: read,
-        }),
-      },
-      chatCancel: {
-        useMutation: () => ({
-          mutateAsync: cancel,
-          isError: false,
-          isPending: false,
-        }),
-      },
+const trpc = {
+  pro: {
+    status: { queryFilter: () => ({}) },
+    chatUnscoped: {
+      queryFilter: () => ({}),
+      queryKey: () => ["unscoped"],
+      queryOptions: () => ({
+        data: [],
+        isPending: false,
+        isError: false,
+        refetch: read,
+      }),
+    },
+    cancel: {
+      mutationOptions: () => ({
+        mutateAsync: cancel,
+        isError: false,
+        isPending: false,
+      }),
+    },
+    chatCurrent: {
+      queryFilter: () => ({}),
+      queryKey: () => ["current"],
+      queryOptions: () => ({
+        data: operations,
+        isPending: false,
+        isError: false,
+        refetch: read,
+      }),
+    },
+    chatCancel: {
+      mutationOptions: () => ({
+        mutateAsync: cancel,
+        isError: false,
+        isPending: false,
+      }),
     },
   },
+};
+mock.module("~/trpc/react", () => ({
+  useTRPC: () => trpc,
+  useTRPCClient: () => ({}),
+}));
+const queryClient = {
+  invalidateQueries: async () => {},
+  setQueryData: () => {},
+};
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (result: unknown) => result,
+  useMutation: (result: unknown) => result,
+  useQueryClient: () => queryClient,
 }));
 const { OwnedChatRecovery } = await import("~/lib/generation/chat-recovery");
 const { LLMProvider } = await import("./llm-context");

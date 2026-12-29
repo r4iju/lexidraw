@@ -3,7 +3,7 @@ import { act, useState } from "react";
 import { SessionProvider } from "next-auth/react";
 import { PathParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TRPCClientError } from "@trpc/client";
+import { createTRPCClient, TRPCClientError } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
@@ -14,7 +14,8 @@ import {
   type LexicalEditor,
 } from "lexical";
 import { MarkNode } from "@lexical/mark";
-import { api } from "~/trpc/react";
+import { TRPCProvider } from "~/trpc/react";
+import type { AppRouter } from "~/server/api/root";
 import { installDom, render, click, button } from "~/test/dom";
 import {
   commitBrowserByok,
@@ -128,7 +129,7 @@ async function surface() {
       mutations: { retry: false },
     },
   });
-  const client = api.createClient({
+  const client = createTRPCClient<AppRouter>({
     links: [
       () =>
         ({ op }) =>
@@ -264,7 +265,7 @@ async function surface() {
       >
         <PathParamsContext.Provider value={{ documentId }}>
           <QueryClientProvider client={query}>
-            <api.Provider client={client} queryClient={query}>
+            <TRPCProvider trpcClient={client} queryClient={query}>
               <LexicalComposer
                 initialConfig={{
                   namespace: "SyntheticD2",
@@ -319,7 +320,7 @@ async function surface() {
                   </LlmChatProvider>
                 </EditorRegistryProvider>
               </LexicalComposer>
-            </api.Provider>
+            </TRPCProvider>
           </QueryClientProvider>
         </PathParamsContext.Provider>
       </SessionProvider>,
@@ -700,13 +701,11 @@ test("leaving the mounted surface rejects its late file review result", async ()
           finish = resolve;
         }),
     });
-    const pending = chat
-      .hook()
-      .review({
-        prompt: "Why?",
-        files: [file],
-        selection: { turnIds: ["turn-0"], documentExcerpt: "" },
-      });
+    const pending = chat.hook().review({
+      prompt: "Why?",
+      files: [file],
+      selection: { turnIds: ["turn-0"], documentExcerpt: "" },
+    });
     expect(finish).toBeDefined();
     await chat.view.unmount();
     finish?.("Attachment");

@@ -1,15 +1,19 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ThumbnailJobRow } from "./columns";
 
 export function RowActions({ job }: { job: ThumbnailJobRow }) {
+  const trpc = useTRPC();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const deleteJob = api.adminThumbnailJobs.delete.useMutation();
+  const deleteJob = useMutation(
+    trpc.adminThumbnailJobs.delete.mutationOptions(),
+  );
 
   return (
     <div className="flex gap-2 justify-end">

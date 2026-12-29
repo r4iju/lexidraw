@@ -1,10 +1,11 @@
 "use client";
 
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AccessLevel, type PublicAccess } from "@packages/types";
 import { useSession } from "next-auth/react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import type { RouterOutputs } from "~/trpc/shared";
 import { revalidateDashboard } from "../server-actions";
 import { copyEntityLink } from "./copy-link";
@@ -28,28 +29,41 @@ type Props = {
 };
 
 export default function ShareEntity({ entity, isOpen, onOpenChange }: Props) {
-  const utils = api.useUtils();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const { data: session } = useSession();
   const queryKey = { id: entity.id };
   const [publicAccess, setPublicAccess] = useState(entity.publicAccess);
   const [inviteError, setInviteError] = useState<string | null>(null);
 
-  const { data: shares = [] } = api.entities.getSharedInfo.useQuery(queryKey, {
-    enabled: isOpen,
-    refetchOnWindowFocus: false,
-    refetchOnMount: false,
-  });
+  const { data: shares = [] } = useQuery(
+    trpc.entities.getSharedInfo.queryOptions(queryKey, {
+      enabled: isOpen,
+      refetchOnWindowFocus: false,
+      refetchOnMount: false,
+    }),
+  );
 
   const refresh = async () => {
-    await utils.entities.getSharedInfo.invalidate(queryKey);
+    await queryClient.invalidateQueries(
+      trpc.entities.getSharedInfo.queryFilter(queryKey),
+    );
     await revalidateDashboard();
   };
 
   /** Applies a change to the list at once, and hands back the list to restore. */
   const optimistic = async (change: (rows: SharedInfo) => SharedInfo) => {
-    await utils.entities.getSharedInfo.cancel(queryKey);
-    const previous = utils.entities.getSharedInfo.getData(queryKey) ?? [];
-    utils.entities.getSharedInfo.setData(queryKey, change(previous));
+    await queryClient.cancelQueries(
+      trpc.entities.getSharedInfo.queryFilter(queryKey),
+    );
+    const previous =
+      queryClient.getQueryData(
+        trpc.entities.getSharedInfo.queryKey(queryKey),
+      ) ?? [];
+    queryClient.setQueryData(
+      trpc.entities.getSharedInfo.queryKey(queryKey),
+      change(previous),
+    );
     return previous;
   };
 
@@ -62,72 +76,88 @@ export default function ShareEntity({ entity, isOpen, onOpenChange }: Props) {
     previous: SharedInfo | undefined,
   ) => {
     toast.error(message);
-    if (previous) utils.entities.getSharedInfo.setData(queryKey, previous);
+    if (previous)
+      queryClient.setQueryData(
+        trpc.entities.getSharedInfo.queryKey(queryKey),
+        previous,
+      );
     await refresh();
   };
 
-  const publicShare = api.entities.update.useMutation({
-    onSuccess: async () => {
-      await utils.entities.list.invalidate();
-      await revalidateDashboard();
-    },
-  });
+  const publicShare = useMutation(
+    trpc.entities.update.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries(trpc.entities.list.queryFilter());
+        await revalidateDashboard();
+      },
+    }),
+  );
 
-  const share = api.entities.share.useMutation({
-    onMutate: (input) => {
-      setInviteError(null);
-      return optimistic((rows) => [
-        ...rows,
-        {
-          entityId: input.id,
-          userId: PENDING_SHARE_ID,
-          name: null,
-          email: input.userEmail,
-          accessLevel: input.accessLevel,
-        },
-      ]);
-    },
-    onError: (error, input, previous) => {
-      if (previous) utils.entities.getSharedInfo.setData(queryKey, previous);
-      setInviteError(
-        error.data?.code === "NOT_FOUND"
-          ? `No Lexidraw account uses ${input.userEmail}. Ask them to sign up, then share again.`
-          : `Couldn’t share with ${input.userEmail}. Try again.`,
-      );
-    },
-    onSuccess: async (_result, input) => {
-      toast.success(
-        `${input.userEmail} can now ${input.accessLevel === AccessLevel.EDIT ? "edit" : "view"} “${entity.title}”.`,
-      );
-      await refresh();
-    },
-  });
+  const share = useMutation(
+    trpc.entities.share.mutationOptions({
+      onMutate: (input) => {
+        setInviteError(null);
+        return optimistic((rows) => [
+          ...rows,
+          {
+            entityId: input.id,
+            userId: PENDING_SHARE_ID,
+            name: null,
+            email: input.userEmail,
+            accessLevel: input.accessLevel,
+          },
+        ]);
+      },
+      onError: (error, input, previous) => {
+        if (previous)
+          queryClient.setQueryData(
+            trpc.entities.getSharedInfo.queryKey(queryKey),
+            previous,
+          );
+        setInviteError(
+          error.data?.code === "NOT_FOUND"
+            ? `No Lexidraw account uses ${input.userEmail}. Ask them to sign up, then share again.`
+            : `Couldn’t share with ${input.userEmail}. Try again.`,
+        );
+      },
+      onSuccess: async (_result, input) => {
+        toast.success(
+          `${input.userEmail} can now ${input.accessLevel === AccessLevel.EDIT ? "edit" : "view"} “${entity.title}”.`,
+        );
+        await refresh();
+      },
+    }),
+  );
 
-  const changeAccessLevel = api.entities.changeAccessLevel.useMutation({
-    onMutate: ({ userId, accessLevel }) =>
-      optimistic((rows) =>
-        rows.map((row) =>
-          row.userId === userId ? { ...row, accessLevel } : row,
+  const changeAccessLevel = useMutation(
+    trpc.entities.changeAccessLevel.mutationOptions({
+      onMutate: ({ userId, accessLevel }) =>
+        optimistic((rows) =>
+          rows.map((row) =>
+            row.userId === userId ? { ...row, accessLevel } : row,
+          ),
         ),
-      ),
-    onError: (_error, _input, previous) =>
-      rollBack("Couldn’t change their access. Try again.", previous),
-    onSuccess: async (_result, { userId, accessLevel }) => {
-      const person = shares.find((row) => row.userId === userId);
-      toast.success(
-        `${person?.name ?? person?.email ?? "They"} can now ${accessLevel === AccessLevel.EDIT ? "edit" : "view"} “${entity.title}”.`,
-      );
-      await refresh();
-    },
-  });
+      onError: (_error, _input, previous) =>
+        rollBack("Couldn’t change their access. Try again.", previous),
+      onSuccess: async (_result, { userId, accessLevel }) => {
+        const person = shares.find((row) => row.userId === userId);
+        toast.success(
+          `${person?.name ?? person?.email ?? "They"} can now ${accessLevel === AccessLevel.EDIT ? "edit" : "view"} “${entity.title}”.`,
+        );
+        await refresh();
+      },
+    }),
+  );
 
-  const unShare = api.entities.unShare.useMutation({
-    onMutate: ({ userId }) =>
-      optimistic((rows) => rows.filter((row) => row.userId !== userId)),
-    onError: (_error, _input, previous) =>
-      rollBack("Couldn’t remove their access. Try again.", previous),
-    onSuccess: refresh,
-  });
+  const unShare = useMutation(
+    trpc.entities.unShare.mutationOptions({
+      onMutate: ({ userId }) =>
+        optimistic((rows) => rows.filter((row) => row.userId !== userId)),
+      onError: (_error, _input, previous) =>
+        rollBack("Couldn’t remove their access. Try again.", previous),
+      onSuccess: refresh,
+    }),
+  );
 
   const people: SharePerson[] = shares.map((row) => ({
     userId: row.userId,

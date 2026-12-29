@@ -1,16 +1,20 @@
 "use client";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { UserRow } from "./columns";
 
 export function RowActions({ row }: { row: UserRow }) {
+  const trpc = useTRPC();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const start = api.adminUsers.impersonateStart.useMutation();
-  const stop = api.adminUsers.impersonateStop.useMutation();
-  const toggleActive = api.adminUsers.toggleActive.useMutation();
+  const start = useMutation(trpc.adminUsers.impersonateStart.mutationOptions());
+  const stop = useMutation(trpc.adminUsers.impersonateStop.mutationOptions());
+  const toggleActive = useMutation(
+    trpc.adminUsers.toggleActive.mutationOptions(),
+  );
 
   return (
     <div className="flex gap-2 justify-end">

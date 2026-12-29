@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { $isHeadingNode } from "@lexical/rich-text";
@@ -24,7 +25,7 @@ import {
 import { toast } from "sonner";
 import { useImageUpload } from "~/hooks/use-media-upload";
 import { propertyValueParts } from "~/lib/document-properties";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { scrollMotion } from "~/lib/scroll-motion";
 import { CoverForm } from "./cover-form";
 
@@ -426,8 +427,9 @@ type DocumentHeaderProps = {
  * breadcrumb and the tab, come from the server, so they follow a refresh.
  */
 export function useRename(entityId: string, title: string) {
+  const trpc = useTRPC();
   const router = useRouter();
-  const update = api.entities.update.useMutation();
+  const update = useMutation(trpc.entities.update.mutationOptions());
   return (next: string, onFailure?: () => void) =>
     update.mutate(
       { id: entityId, title: next },
@@ -445,8 +447,9 @@ export function useRename(entityId: string, title: string) {
 
 /** Replaces the document's tags with `names`, as markdown front matter does. */
 export function useRetag(entityId: string, title: string) {
+  const trpc = useTRPC();
   const router = useRouter();
-  const update = api.entities.updateEntityTags.useMutation();
+  const update = useMutation(trpc.entities.updateEntityTags.mutationOptions());
   return (names: string[]) =>
     update.mutate(
       { id: entityId, tagNames: names },

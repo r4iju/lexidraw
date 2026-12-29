@@ -1,7 +1,8 @@
 "use client";
 
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Button } from "~/components/ui/button";
@@ -201,14 +202,17 @@ export function PoliciesEditor({
 }: {
   initialPolicies: Policy[];
 }) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   // Use query hook to get live data that auto-refreshes
   // Force refetch on mount to ensure we get fresh data from server
-  const { data: serverPoliciesRaw = initialPolicies } =
-    api.adminLlm.policies.getAll.useQuery(undefined, {
+  const { data: serverPoliciesRaw = initialPolicies } = useQuery(
+    trpc.adminLlm.policies.getAll.queryOptions(undefined, {
       initialData: initialPolicies,
       refetchOnMount: true,
       refetchOnWindowFocus: false,
-    });
+    }),
+  );
 
   // Normalize null to undefined for extraConfig to match Policy type
   const serverPolicies = serverPoliciesRaw.map((p) => ({
@@ -317,12 +321,15 @@ export function PoliciesEditor({
     }
   }, [serverPolicies, buildPolicies]);
 
-  const utils = api.useUtils();
-  const upsert = api.adminLlm.policies.upsert.useMutation({
-    onSuccess: async () => {
-      await utils.adminLlm.policies.getAll.invalidate();
-    },
-  });
+  const upsert = useMutation(
+    trpc.adminLlm.policies.upsert.mutationOptions({
+      onSuccess: async () => {
+        await queryClient.invalidateQueries(
+          trpc.adminLlm.policies.getAll.queryFilter(),
+        );
+      },
+    }),
+  );
 
   const savePolicy = async (p: Policy) => {
     await upsert.mutateAsync({

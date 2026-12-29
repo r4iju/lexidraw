@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import type { PublicAccess } from "@packages/types";
 import { usePathname } from "next/navigation";
 import * as React from "react";
@@ -8,7 +9,7 @@ import { toast } from "sonner";
 import { entityHref } from "~/lib/entity-types";
 import { ImageGenerationProvider } from "~/hooks/use-image-generation";
 import { ImageProvider } from "~/hooks/use-image-insertion";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import type { RouterOutputs } from "~/trpc/shared";
 import { revalidateDashboard } from "../server-actions";
 import { copyEntityLink } from "./copy-link";
@@ -25,6 +26,7 @@ type Props = {
 };
 
 export const MoreActions = ({ entity, currentAccess }: Props) => {
+  const trpc = useTRPC();
   const [openDialog, setOpenDialog] = useState<
     null | "delete" | "share" | "rename" | "tag" | "thumbnail"
   >(null);
@@ -49,11 +51,13 @@ export const MoreActions = ({ entity, currentAccess }: Props) => {
 
   const handleCloseDialog = () => setOpenDialog(null);
 
-  const { mutate: updatePrefs } = api.entities.updateUserPrefs.useMutation({
-    onSuccess: async () => {
-      await revalidateDashboard();
-    },
-  });
+  const { mutate: updatePrefs } = useMutation(
+    trpc.entities.updateUserPrefs.mutationOptions({
+      onSuccess: async () => {
+        await revalidateDashboard();
+      },
+    }),
+  );
 
   const toggleFavorite = () => {
     const isFavorited = Boolean(entity.favoritedAt);

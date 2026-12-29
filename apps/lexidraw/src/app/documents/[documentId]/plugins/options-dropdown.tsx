@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontalIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import {
@@ -30,7 +31,7 @@ import { saveShortcutLabel } from "~/hooks/use-save-shortcut";
 import { useSidebarManager } from "~/context/sidebar-manager-context";
 import { revalidate } from "../actions";
 import { useRouter } from "next/navigation";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { useSignedIn } from "../context/signed-in-context";
 import Link from "next/link";
 import { ThemeRadioItems } from "~/components/theme/dark-mode-toggle";
@@ -72,6 +73,8 @@ export default function OptionsDropdown({
   onImportMarkdown,
   entity,
 }: Props) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const router = useRouter();
   const { activeSidebar, toggleSidebar } = useSidebarManager();
   const canEdit = entity.accessLevel === AccessLevel.EDIT;
@@ -85,7 +88,6 @@ export default function OptionsDropdown({
   const [modalMarkdown, setModalMarkdown] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const signedIn = useSignedIn();
-  const utils = api.useUtils();
   // A phone's app bar holds only this menu, so it takes what the bar leaves out.
   const phone = useLayoutClass() === "phone";
 
@@ -95,10 +97,12 @@ export default function OptionsDropdown({
       const toastId = `pdf-export-${entity.id}-${Date.now()}`;
       try {
         toast.loading("Generating PDF...", { id: toastId });
-        const rendered = await utils.documents.render.fetch(
-          { id: entity.id, format: "pdf", paper, orientation },
-          // Each export prints the document as it is now.
-          { staleTime: 0, gcTime: 0 },
+        const rendered = await queryClient.fetchQuery(
+          trpc.documents.render.queryOptions(
+            { id: entity.id, format: "pdf", paper, orientation },
+            // Each export prints the document as it is now.
+            { staleTime: 0, gcTime: 0 },
+          ),
         );
 
         const sanitizedTitle = entity.title
@@ -135,7 +139,7 @@ export default function OptionsDropdown({
         setIsExportingPdf(false);
       }
     },
-    [entity.id, entity.title, utils],
+    [entity.id, entity.title, trpc, queryClient],
   );
 
   const handleTagSuccess = async () => {

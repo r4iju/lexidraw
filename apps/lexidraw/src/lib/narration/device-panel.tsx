@@ -1,4 +1,5 @@
 "use client";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   useEffect,
   useLayoutEffect,
@@ -14,7 +15,7 @@ import {
 } from "../byok/browser-session";
 import { Button } from "~/components/ui/button";
 import { queryAccess } from "~/lib/generation/query-access";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { DeviceNarration } from "./device-flow";
 import { browserNarrationStore, registerNarration } from "./device-store";
 import { DeviceNarrationView, RecordingControls } from "./device-view";
@@ -125,23 +126,30 @@ function OwnedDeviceNarration({
   documentId: string;
   byok: ReturnType<typeof import("../byok/browser-session").browserByok>;
 }) {
-  const utils = api.useUtils();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
 
   const reference = useSyncExternalStore(
     byok.subscribe,
     byok.reference,
     () => undefined,
   );
-  const capability = api.deviceNarration.capability.useQuery(undefined, {
-    retry: false,
-  });
-  const saved = api.deviceNarration.saved.useQuery(
-    { documentId },
-    { retry: false },
+  const capability = useQuery(
+    trpc.deviceNarration.capability.queryOptions(undefined, {
+      retry: false,
+    }),
   );
-  const save = api.deviceNarration.save.useMutation({
-    onSuccess: () => utils.deviceNarration.saved.invalidate({ documentId }),
-  });
+  const saved = useQuery(
+    trpc.deviceNarration.saved.queryOptions({ documentId }, { retry: false }),
+  );
+  const save = useMutation(
+    trpc.deviceNarration.save.mutationOptions({
+      onSuccess: () =>
+        queryClient.invalidateQueries(
+          trpc.deviceNarration.saved.queryFilter({ documentId }),
+        ),
+    }),
+  );
   const access = queryAccess(capability, true, "Device narration capability");
   const available = access.kind === "ready" && access.data.available;
   const { mutateAsync: saveRecording } = save;
@@ -224,7 +232,11 @@ function OwnedDeviceNarration({
         available={available}
         keyAvailable={!!reference}
         start={() =>
-          flow.start(() => utils.deviceNarration.source.fetch({ documentId }))
+          flow.start(() =>
+            queryClient.fetchQuery(
+              trpc.deviceNarration.source.queryOptions({ documentId }),
+            ),
+          )
         }
       />
       {saved.error ? (

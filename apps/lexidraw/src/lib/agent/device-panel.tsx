@@ -1,4 +1,5 @@
 "use client";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   useEffect,
   useLayoutEffect,
@@ -8,7 +9,7 @@ import {
 import { useSession } from "next-auth/react";
 import { queryAccess } from "~/lib/generation/query-access";
 import { QueryNotice } from "~/lib/generation/query-notice";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import {
   useBrowserByok,
   browserByokAccount,
@@ -120,17 +121,21 @@ function OwnedDeviceAgent({
   documentId: string;
   byok: ReturnType<typeof import("../byok/browser-session").browserByok>;
 }) {
-  const utils = api.useUtils();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
 
   const reference = useSyncExternalStore(
     byok.subscribe,
     byok.reference,
     () => undefined,
   );
-  const capability = api.deviceAgent.capability.useQuery();
-  const apply = api.deviceAgent.commitEdit.useMutation({
-    onSettled: () => utils.entities.load.invalidate(),
-  });
+  const capability = useQuery(trpc.deviceAgent.capability.queryOptions());
+  const apply = useMutation(
+    trpc.deviceAgent.commitEdit.mutationOptions({
+      onSettled: () =>
+        queryClient.invalidateQueries(trpc.entities.load.queryFilter()),
+    }),
+  );
   const commitEdit = apply.mutateAsync;
   const access = queryAccess(capability, true, "Device action capability");
   const available = access.kind === "ready" && access.data.available;
@@ -171,7 +176,10 @@ function OwnedDeviceAgent({
         );
       },
     },
-    read: () => utils.deviceAgent.source.fetch({ documentId }),
+    read: () =>
+      queryClient.fetchQuery(
+        trpc.deviceAgent.source.queryOptions({ documentId }),
+      ),
     apply: (data) => commitEdit(data),
   };
   // The keyed owner controls lifetime; query changes only refresh committed ports.

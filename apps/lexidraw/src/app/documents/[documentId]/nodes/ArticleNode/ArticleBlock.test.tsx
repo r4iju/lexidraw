@@ -6,17 +6,20 @@ import { installDom, render } from "~/test/dom";
 
 installDom("https://app.test/documents/1");
 
-mock.module("~/trpc/react", () => ({
-  api: {
-    entities: {
-      load: { useQuery: () => ({ data: undefined, isError: false }) },
-    },
-    articles: {
-      extractFromUrl: {
-        useMutation: () => ({ mutateAsync: async () => ({}) }),
-      },
+const trpc = {
+  entities: {
+    load: { queryOptions: () => ({ data: undefined, isError: false }) },
+  },
+  articles: {
+    extractFromUrl: {
+      mutationOptions: () => ({ mutateAsync: async () => ({}) }),
     },
   },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (result: unknown) => result,
+  useMutation: (result: unknown) => result,
 }));
 const { ArticleBlock } = await import("./ArticleBlock");
 

@@ -1,6 +1,7 @@
 "use client";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
@@ -8,14 +9,17 @@ export default function MembersDialog(props: {
   entityId: string;
   onDone?: () => void;
 }) {
+  const trpc = useTRPC();
   const [open, setOpen] = useState(false);
   const [addUserId, setAddUserId] = useState("");
-  const list = api.adminEntities.members.useQuery(
-    { entityId: props.entityId },
-    { enabled: open },
+  const list = useQuery(
+    trpc.adminEntities.members.queryOptions(
+      { entityId: props.entityId },
+      { enabled: open },
+    ),
   );
-  const add = api.adminEntities.addMember.useMutation();
-  const remove = api.adminEntities.removeMember.useMutation();
+  const add = useMutation(trpc.adminEntities.addMember.mutationOptions());
+  const remove = useMutation(trpc.adminEntities.removeMember.mutationOptions());
 
   useEffect(() => {
     if (!open) setAddUserId("");

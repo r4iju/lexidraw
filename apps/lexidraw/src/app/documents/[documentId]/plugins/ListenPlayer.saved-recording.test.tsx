@@ -59,37 +59,39 @@ let pending = false,
   error = false;
 let manifestEnabled: boolean | undefined;
 const refetch = async () => {};
-mock.module("~/trpc/react", () => ({
-  api: {
-    tts: {
-      getDocumentTtsStatus: {
-        useQuery: () => {
-          useSyncExternalStore(subscribe, () => version);
-          return {
-            data: { status, segmentCount: segments.length },
-            isPending: false,
-            error: null,
-            refetch,
-          };
-        },
+const trpc = {
+  tts: {
+    getDocumentTtsStatus: {
+      queryOptions: () => () => {
+        useSyncExternalStore(subscribe, () => version);
+        return {
+          data: { status, segmentCount: segments.length },
+          isPending: false,
+          error: null,
+          refetch,
+        };
       },
-      getDocumentTtsManifest: {
-        useQuery: (_input: unknown, options: { enabled: boolean }) => {
-          useSyncExternalStore(subscribe, () => version);
-          manifestEnabled = options.enabled;
-          return {
-            data:
-              options.enabled && !pending
-                ? { segments, savedRecording: recording }
-                : undefined,
-            isPending: pending,
-            error: error ? new Error("Synthetic content error") : null,
-            refetch,
-          };
-        },
+    },
+    getDocumentTtsManifest: {
+      queryOptions: (_input: unknown, options: { enabled: boolean }) => () => {
+        useSyncExternalStore(subscribe, () => version);
+        manifestEnabled = options.enabled;
+        return {
+          data:
+            options.enabled && !pending
+              ? { segments, savedRecording: recording }
+              : undefined,
+          isPending: pending,
+          error: error ? new Error("Synthetic content error") : null,
+          refetch,
+        };
       },
     },
   },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (useResult: () => unknown) => useResult(),
 }));
 const { LexicalComposer } = await import("@lexical/react/LexicalComposer");
 const { ListenPlayer } = await import("./ListenPlayer");

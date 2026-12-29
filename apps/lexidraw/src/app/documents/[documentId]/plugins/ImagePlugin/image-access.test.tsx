@@ -2,11 +2,12 @@ import { expect, test } from "bun:test";
 import { act } from "react";
 import { SessionProvider } from "next-auth/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TRPCClientError } from "@trpc/client";
+import { createTRPCClient, TRPCClientError } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { api } from "~/trpc/react";
+import { TRPCProvider } from "~/trpc/react";
+import type { AppRouter } from "~/server/api/root";
 import { installDom, render, button, click } from "~/test/dom";
 import { Dialog } from "~/components/ui/dialog";
 import {
@@ -48,7 +49,7 @@ test("production image dialog uses provider loading and retry state for its reas
   let release: ((value: unknown) => void) | undefined;
   let fail: ((error: Error) => void) | undefined;
   let reason = "";
-  const client = api.createClient({
+  const client = createTRPCClient<AppRouter>({
     links: [
       () =>
         ({ op }) =>
@@ -98,7 +99,7 @@ test("production image dialog uses provider loading and retry state for its reas
       }
     >
       <QueryClientProvider client={query}>
-        <api.Provider client={client} queryClient={query}>
+        <TRPCProvider trpcClient={client} queryClient={query}>
           <LexicalComposer
             initialConfig={{
               namespace: "D3Image",
@@ -124,7 +125,7 @@ test("production image dialog uses provider loading and retry state for its reas
               </LexicalImageProvider>
             </ImageProvider>
           </LexicalComposer>
-        </api.Provider>
+        </TRPCProvider>
       </QueryClientProvider>
     </SessionProvider>
   );

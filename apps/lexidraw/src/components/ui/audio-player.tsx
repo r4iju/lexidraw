@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   useEffect,
   useLayoutEffect,
@@ -24,7 +25,7 @@ import {
 } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { Pause, Play, Volume2, Volume1, VolumeX, Gauge } from "lucide-react";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 
 export type AudioMarker = { time: number; label?: string };
 
@@ -64,6 +65,8 @@ export function AudioPlayer({
   onPause,
   onEnded,
 }: Readonly<AudioPlayerProps>): React.ReactNode {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const pathname = usePathname();
   // Anyone can read the preferred rate (a visitor gets the default), but only
@@ -88,21 +91,24 @@ export function AudioPlayer({
   }, [rate]);
 
   // Fetch preferred playback rate (authenticated users only)
-  const audioCfg = api.config.getAudioConfig.useQuery(undefined, {
-    enabled: persistPreferredRate,
-    staleTime: 5 * 60 * 1000,
-  });
-  const utils = api.useUtils();
-  const updateAudioCfg = api.config.updateAudioConfig.useMutation({
-    onSuccess: (data) => {
-      console.log("[AudioPlayer] saved playback rate to server", data);
-      // Update query cache so subsequent reads reflect the saved value
-      utils.config.getAudioConfig.setData(undefined, data);
-    },
-    onError: (error) => {
-      console.error("[AudioPlayer] failed to save playback rate", error);
-    },
-  });
+  const audioCfg = useQuery(
+    trpc.config.getAudioConfig.queryOptions(undefined, {
+      enabled: persistPreferredRate,
+      staleTime: 5 * 60 * 1000,
+    }),
+  );
+  const updateAudioCfg = useMutation(
+    trpc.config.updateAudioConfig.mutationOptions({
+      onSuccess: (data) => {
+        console.log("[AudioPlayer] saved playback rate to server", data);
+        // Update query cache so subsequent reads reflect the saved value
+        queryClient.setQueryData(trpc.config.getAudioConfig.queryKey(), data);
+      },
+      onError: (error) => {
+        console.error("[AudioPlayer] failed to save playback rate", error);
+      },
+    }),
+  );
 
   // Apply preferred playback rate once (on data resolve) unless user already adjusted
   useEffect(() => {

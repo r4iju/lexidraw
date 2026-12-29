@@ -1,4 +1,5 @@
 "use client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
 import {
   Popover,
@@ -18,7 +19,7 @@ import {
 import { useEntityId } from "~/hooks/use-entity-id";
 import { queryAccess } from "~/lib/generation/query-access";
 import { QueryNotice } from "~/lib/generation/query-notice";
-import { api } from "~/trpc/react";
+import { useTRPC, useTRPCClient } from "~/trpc/react";
 import { useSession } from "next-auth/react";
 import {
   useBrowserByok,
@@ -34,15 +35,19 @@ import {
 } from "./stream-suggestion";
 
 export default function AutocompletePlugin({ title = "" }: { title?: string }) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const trpcClient = useTRPCClient();
   const [editor] = useLexicalComposerContext();
   const entityId = useEntityId();
-  const utils = api.useUtils();
-  const config = api.config.getAutocompleteConfig.useQuery();
-  const power = api.auth.getPowerPreference.useQuery();
-  const allowance = api.pro.status.useQuery(undefined, {
-    enabled: power.data?.mode === "pro",
-    refetchInterval: 5000,
-  });
+  const config = useQuery(trpc.config.getAutocompleteConfig.queryOptions());
+  const power = useQuery(trpc.auth.getPowerPreference.queryOptions());
+  const allowance = useQuery(
+    trpc.pro.status.queryOptions(undefined, {
+      enabled: power.data?.mode === "pro",
+      refetchInterval: 5000,
+    }),
+  );
   const account = useSession();
   const accountId =
     account.status === "authenticated" ? account.data.user.id : undefined;
@@ -51,10 +56,10 @@ export default function AutocompletePlugin({ title = "" }: { title?: string }) {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const proForOwner = useCallback(
     (): ProSuggestions => ({
-      start: (input) => utils.client.pro.autocomplete.mutate(input),
-      recover: (input) => utils.client.pro.autocompleteRecovery.query(input),
-      read: (id) => utils.client.pro.operation.query({ id }),
-      cancel: (id) => utils.client.pro.cancel.mutate({ id }),
+      start: (input) => trpcClient.pro.autocomplete.mutate(input),
+      recover: (input) => trpcClient.pro.autocompleteRecovery.query(input),
+      read: (id) => trpcClient.pro.operation.query({ id }),
+      cancel: (id) => trpcClient.pro.cancel.mutate({ id }),
       owner: {
         id: JSON.stringify([origin, accountId, generation]),
         current: () =>
@@ -64,7 +69,7 @@ export default function AutocompletePlugin({ title = "" }: { title?: string }) {
           window.location.origin === origin,
       },
     }),
-    [utils, accountId, generation, origin],
+    [trpcClient, accountId, generation, origin],
   );
   const recovery =
     accountId && session
@@ -182,7 +187,7 @@ export default function AutocompletePlugin({ title = "" }: { title?: string }) {
                 ? "A suggestion is reconciling; credits remain reserved."
                 : "",
         );
-        void utils.pro.status.invalidate();
+        void queryClient.invalidateQueries(trpc.pro.status.queryFilter());
       },
     );
     const unregister = registerAutocomplete(editor, {
@@ -221,7 +226,8 @@ export default function AutocompletePlugin({ title = "" }: { title?: string }) {
     reference,
     title,
     entityId,
-    utils,
+    trpc,
+    queryClient,
   ]);
 
   const needsAttention = !!(
@@ -292,7 +298,9 @@ export default function AutocompletePlugin({ title = "" }: { title?: string }) {
                         ? "A suggestion is reconciling; credits remain reserved."
                         : "Owned suggestion status refreshed.",
                     );
-                    void utils.pro.status.invalidate();
+                    void queryClient.invalidateQueries(
+                      trpc.pro.status.queryFilter(),
+                    );
                   })
                   .catch(() =>
                     setMessage(
@@ -321,7 +329,9 @@ export default function AutocompletePlugin({ title = "" }: { title?: string }) {
                         ? "Cancellation is unconfirmed; credits remain reserved."
                         : "Suggestion stopped.",
                     );
-                    void utils.pro.status.invalidate();
+                    void queryClient.invalidateQueries(
+                      trpc.pro.status.queryFilter(),
+                    );
                   })
                   .catch(() =>
                     setMessage(

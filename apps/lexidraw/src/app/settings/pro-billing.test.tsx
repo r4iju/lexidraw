@@ -1,10 +1,12 @@
+import { createTRPCClient } from "@trpc/client";
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProBillingSection, ProBillingDetails } from "./pro-billing";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { observable } from "@trpc/server/observable";
 import { createClient } from "@libsql/client";
-import { api } from "~/trpc/react";
+import { TRPCProvider } from "~/trpc/react";
+import type { AppRouter } from "~/server/api/root";
 import { installDom, render, button } from "~/test/dom";
 import { installServerRuntime } from "~/test/server-runtime";
 import { supplierFixture } from "~/test/supplier-fixture";
@@ -117,7 +119,7 @@ test("mounted billing uses authoritative actions for Apple, stale subscriptions 
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const trpc = api.createClient({
+  const trpc = createTRPCClient<AppRouter>({
     links: [
       () =>
         ({ op }) =>
@@ -142,11 +144,11 @@ test("mounted billing uses authoritative actions for Apple, stale subscriptions 
   async function show(account: string) {
     const status = await caller(account).status();
     const view = await render(
-      <api.Provider client={trpc} queryClient={queryClient}>
-        <QueryClientProvider client={queryClient}>
+      <QueryClientProvider client={queryClient}>
+        <TRPCProvider trpcClient={trpc} queryClient={queryClient}>
           <ProBillingSection status={status} />
-        </QueryClientProvider>
-      </api.Provider>,
+        </TRPCProvider>
+      </QueryClientProvider>,
     );
     return view;
   }

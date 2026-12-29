@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import {
   createContext,
   type Dispatch,
@@ -12,7 +13,7 @@ import {
 } from "react";
 import { Button } from "~/components/ui/button";
 import { Headphones, Play, Settings, Volume2 } from "lucide-react";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { ListenPlayer } from "./ListenPlayer";
 import { useEntityId } from "~/hooks/use-entity-id";
 import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
@@ -40,27 +41,30 @@ function useListen() {
  * pill only open and close it.
  */
 export function ListenProvider({ children }: { children: ReactNode }) {
+  const trpc = useTRPC();
   const documentId = useEntityId();
   // Check if audio already exists
-  const ttsStatusQuery = api.tts.getDocumentTtsStatus.useQuery(
-    { documentId },
-    {
-      refetchOnMount: true,
-      refetchOnWindowFocus: (query) => {
-        const status = query.state.data?.status;
-        // Only refetch on focus when job is actively processing
-        return status === "queued" || status === "processing";
+  const ttsStatusQuery = useQuery(
+    trpc.tts.getDocumentTtsStatus.queryOptions(
+      { documentId },
+      {
+        refetchOnMount: true,
+        refetchOnWindowFocus: (query) => {
+          const status = query.state.data?.status;
+          // Only refetch on focus when job is actively processing
+          return status === "queued" || status === "processing";
+        },
+        refetchInterval: (query) => {
+          const status = query.state.data?.status;
+          // Only poll when job is actively processing
+          if (status === "queued" || status === "processing") {
+            return 2000; // Poll every 2 seconds
+          }
+          // Stop polling for terminal states or when no job exists
+          return false;
+        },
       },
-      refetchInterval: (query) => {
-        const status = query.state.data?.status;
-        // Only poll when job is actively processing
-        if (status === "queued" || status === "processing") {
-          return 2000; // Poll every 2 seconds
-        }
-        // Stop polling for terminal states or when no job exists
-        return false;
-      },
-    },
+    ),
   );
 
   const [playerOpen, setPlayerOpen] = useState(false);

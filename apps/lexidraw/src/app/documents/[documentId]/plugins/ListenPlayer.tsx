@@ -1,4 +1,5 @@
 "use client";
+import { useQuery } from "@tanstack/react-query";
 import { DeviceNarrationPanel } from "~/lib/narration/device-panel";
 import { ProNarrationPanel } from "~/lib/narration/panel";
 
@@ -25,7 +26,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "~/components/ui/accordion";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { PopoverClose } from "@radix-ui/react-popover";
 import { X, Play } from "lucide-react";
 import { cn } from "~/lib/utils";
@@ -82,26 +83,29 @@ function ListenPlayerSession({
   documentId,
   open,
 }: Pick<React.ComponentProps<typeof ListenPlayer>, "documentId" | "open">) {
+  const trpc = useTRPC();
   const [editor] = useLexicalComposerContext();
-  const statusQuery = api.tts.getDocumentTtsStatus.useQuery(
-    { documentId },
-    {
-      enabled: open,
-      refetchOnWindowFocus: (query) => {
-        const status = query.state.data?.status;
-        // Only refetch on focus when job is actively processing
-        return status === "queued" || status === "processing";
+  const statusQuery = useQuery(
+    trpc.tts.getDocumentTtsStatus.queryOptions(
+      { documentId },
+      {
+        enabled: open,
+        refetchOnWindowFocus: (query) => {
+          const status = query.state.data?.status;
+          // Only refetch on focus when job is actively processing
+          return status === "queued" || status === "processing";
+        },
+        refetchInterval: (query) => {
+          const status = query.state.data?.status;
+          // Only poll when job is actively processing
+          if (status === "queued" || status === "processing") {
+            return 1500; // Poll every 1.5 seconds
+          }
+          // Stop polling for terminal states or when no job exists
+          return false;
+        },
       },
-      refetchInterval: (query) => {
-        const status = query.state.data?.status;
-        // Only poll when job is actively processing
-        if (status === "queued" || status === "processing") {
-          return 1500; // Poll every 1.5 seconds
-        }
-        // Stop polling for terminal states or when no job exists
-        return false;
-      },
-    },
+    ),
   );
   const status = statusQuery.data?.status;
   // Parts still being made come after the ones listed so far.
@@ -109,16 +113,19 @@ function ListenPlayerSession({
   // Asked again while parts are made, and once made, until all are listed:
   // a read just after the store writes can miss.
   const made = statusQuery.data?.segmentCount ?? 0;
-  const manifestQuery = api.tts.getDocumentTtsManifest.useQuery(
-    { documentId },
-    {
-      enabled: open,
-      refetchInterval: (query) =>
-        making ||
-        (status === "ready" && (query.state.data?.segments.length ?? 0) < made)
-          ? 1500
-          : false,
-    },
+  const manifestQuery = useQuery(
+    trpc.tts.getDocumentTtsManifest.queryOptions(
+      { documentId },
+      {
+        enabled: open,
+        refetchInterval: (query) =>
+          making ||
+          (status === "ready" &&
+            (query.state.data?.segments.length ?? 0) < made)
+            ? 1500
+            : false,
+      },
+    ),
   );
   const refetchManifest = manifestQuery.refetch;
   // The generated manifest query follows the external job store to its final parts.

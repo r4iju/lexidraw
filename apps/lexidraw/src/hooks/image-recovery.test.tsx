@@ -58,69 +58,72 @@ mock.module("~/lib/narration/device-store", () => ({
     },
   },
 }));
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => ({
-      pro: { status: { invalidate: async () => {} } },
-      entities: { invalidate: async () => {} },
-      imagePower: { current: { invalidate: async () => {} } },
-    }),
-    auth: {
-      getPowerPreference: {
-        useQuery: () => ({
-          data: enabled
-            ? { mode: "byok", provider: "openrouter" }
-            : local
-              ? { mode: "local" }
-              : undefined,
-          error: enabled || local ? null : Error("Query unavailable"),
-          isPending: false,
-          refetch: async () => {},
-        }),
-      },
-    },
-    entities: {
-      commitGeneratedThumbnail: {
-        useMutation: () => ({
-          mutateAsync: async () => {
-            throw Error("No thumbnail commit in this recovery fixture");
-          },
-        }),
-      },
-    },
-    imagePower: {
-      capability: {
-        useQuery: () => ({
-          data: { available: enabled, maximum: 1, fixture: true },
-          error: null,
-          isPending: false,
-          refetch: async () => {},
-        }),
-      },
-      generate: {
-        useMutation: () => ({
-          mutateAsync: async () => {
-            throw Error("No Pro generation");
-          },
-        }),
-      },
-      cancel: {
-        useMutation: () => ({
-          mutateAsync: async () => {
-            throw Error("No cancellation");
-          },
-        }),
-      },
-      save: {
-        useMutation: () => ({
-          mutateAsync: async (input: { idempotencyKey: string }) => {
-            uploads.push(input.idempotencyKey);
-            return { id: receipt, url };
-          },
-        }),
-      },
+const trpc = {
+  auth: {
+    getPowerPreference: {
+      queryOptions: () => ({
+        data: enabled
+          ? { mode: "byok", provider: "openrouter" }
+          : local
+            ? { mode: "local" }
+            : undefined,
+        error: enabled || local ? null : Error("Query unavailable"),
+        isPending: false,
+        refetch: async () => {},
+      }),
     },
   },
+  entities: {
+    pathFilter: () => ({}),
+    commitGeneratedThumbnail: {
+      mutationOptions: () => ({
+        mutateAsync: async () => {
+          throw Error("No thumbnail commit in this recovery fixture");
+        },
+      }),
+    },
+  },
+  imagePower: {
+    current: { queryFilter: () => ({}) },
+    capability: {
+      queryOptions: () => ({
+        data: { available: enabled, maximum: 1, fixture: true },
+        error: null,
+        isPending: false,
+        refetch: async () => {},
+      }),
+    },
+    generate: {
+      mutationOptions: () => ({
+        mutateAsync: async () => {
+          throw Error("No Pro generation");
+        },
+      }),
+    },
+    cancel: {
+      mutationOptions: () => ({
+        mutateAsync: async () => {
+          throw Error("No cancellation");
+        },
+      }),
+    },
+    save: {
+      mutationOptions: () => ({
+        mutateAsync: async (input: { idempotencyKey: string }) => {
+          uploads.push(input.idempotencyKey);
+          return { id: receipt, url };
+        },
+      }),
+    },
+  },
+  pro: { status: { queryFilter: () => ({}) } },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+const queryClient = { invalidateQueries: async () => {} };
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (result: unknown) => result,
+  useMutation: (result: unknown) => result,
+  useQueryClient: () => queryClient,
 }));
 const {
   ImageGenerationProvider,

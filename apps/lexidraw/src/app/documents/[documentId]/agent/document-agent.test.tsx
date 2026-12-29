@@ -71,41 +71,42 @@ const invalidate = async () => {};
 mock.module("~/lib/agent/device-panel", () => ({
   DeviceAgentPanel: () => null,
 }));
-mock.module("~/trpc/react", () => ({
-  api: {
-    auth: {
-      getPowerPreference: {
-        useQuery: () => ({ ...power, refetch: async () => {} }),
-      },
-    },
-    useUtils: () => ({
-      agentPower: { invalidate },
-      pro: { status: { invalidate } },
-      entities: { load: { invalidate } },
-    }),
-    agentPower: {
-      capability: {
-        useQuery: () => ({ ...capability, refetch: capabilityRefetch }),
-      },
-      current: {
-        useQuery: ({ documentId }: { documentId: string }) => ({
-          data:
-            !restoreFailed &&
-            !currentEmpty &&
-            documentId === "synthetic-document"
-              ? retained
-              : null,
-          isPending: false,
-          isError: restoreFailed,
-          refetch: restoreRefetch,
-        }),
-      },
-      operation: { useQuery: () => ({ ...detail, refetch }) },
-      quote: { useMutation: () => ({ mutateAsync: quote }) },
-      start: { useMutation: () => ({ mutateAsync: start }) },
-      cancel: { useMutation: () => ({ mutateAsync: cancel }) },
+const trpc = {
+  auth: {
+    getPowerPreference: {
+      queryOptions: () => ({ ...power, refetch: async () => {} }),
     },
   },
+  agentPower: {
+    pathFilter: () => ({}),
+    capability: {
+      queryOptions: () => ({ ...capability, refetch: capabilityRefetch }),
+    },
+    current: {
+      queryOptions: ({ documentId }: { documentId: string }) => ({
+        data:
+          !restoreFailed && !currentEmpty && documentId === "synthetic-document"
+            ? retained
+            : null,
+        isPending: false,
+        isError: restoreFailed,
+        refetch: restoreRefetch,
+      }),
+    },
+    operation: { queryOptions: () => ({ ...detail, refetch }) },
+    quote: { mutationOptions: () => ({ mutateAsync: quote }) },
+    start: { mutationOptions: () => ({ mutateAsync: start }) },
+    cancel: { mutationOptions: () => ({ mutateAsync: cancel }) },
+  },
+  pro: { status: { queryFilter: () => ({}) } },
+  entities: { load: { queryFilter: () => ({}) } },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+const queryClient = { invalidateQueries: invalidate };
+mock.module("@tanstack/react-query", () => ({
+  useQuery: (result: unknown) => result,
+  useMutation: (result: unknown) => result,
+  useQueryClient: () => queryClient,
 }));
 const { DocumentAgent } = await import("./document-agent");
 

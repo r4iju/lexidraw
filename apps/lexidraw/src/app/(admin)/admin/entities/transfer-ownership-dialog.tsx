@@ -1,6 +1,7 @@
 "use client";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 import {
   Select,
@@ -14,13 +15,15 @@ export default function TransferOwnershipDialog(props: {
   entityId: string;
   onDone?: () => void;
 }) {
+  const trpc = useTRPC();
   const [open, setOpen] = useState(false);
   const [ownerId, setOwnerId] = useState("");
-  const listUsers = api.adminUsers.list.useQuery(
-    { page: 1, size: 50 },
-    { enabled: open },
+  const listUsers = useQuery(
+    trpc.adminUsers.list.queryOptions({ page: 1, size: 50 }, { enabled: open }),
   );
-  const transfer = api.adminEntities.transferOwnership.useMutation();
+  const transfer = useMutation(
+    trpc.adminEntities.transferOwnership.mutationOptions(),
+  );
 
   return (
     <div className="inline-flex items-center gap-2">

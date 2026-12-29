@@ -1,6 +1,7 @@
 "use client";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { EntityRow } from "./columns";
@@ -8,9 +9,12 @@ import TransferOwnershipDialog from "./transfer-ownership-dialog";
 import MembersDialog from "./members-dialog";
 
 export function RowActions({ row }: { row: EntityRow }) {
+  const trpc = useTRPC();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const toggleActive = api.adminEntities.toggleActive.useMutation();
+  const toggleActive = useMutation(
+    trpc.adminEntities.toggleActive.mutationOptions(),
+  );
   const [copied, setCopied] = useState(false);
 
   return (

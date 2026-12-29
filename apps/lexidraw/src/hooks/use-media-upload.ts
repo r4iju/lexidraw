@@ -1,12 +1,16 @@
+import { useMutation } from "@tanstack/react-query";
 import { put } from "@vercel/blob/client";
 import { useCallback } from "react";
 import { IMAGE, VIDEO } from "~/lib/media-kinds";
 import { type Upload, uploadMedia } from "~/lib/media-upload";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 
 /** Uploads images into `entityId`'s storage; see `uploadMedia`. */
 export function useImageUpload(entityId: string): Upload {
-  const { mutateAsync: sign } = api.entities.generateUploadUrl.useMutation();
+  const trpc = useTRPC();
+  const { mutateAsync: sign } = useMutation(
+    trpc.entities.generateUploadUrl.mutationOptions(),
+  );
   return useCallback(
     (file, onProgress) =>
       uploadMedia(file, IMAGE, {
@@ -20,8 +24,10 @@ export function useImageUpload(entityId: string): Upload {
 
 /** Uploads videos into `entityId`'s storage; see `uploadMedia`. */
 export function useVideoUpload(entityId: string): Upload {
-  const { mutateAsync: sign } =
-    api.entities.generateVideoUploadUrl.useMutation();
+  const trpc = useTRPC();
+  const { mutateAsync: sign } = useMutation(
+    trpc.entities.generateVideoUploadUrl.mutationOptions(),
+  );
   return useCallback(
     (file, onProgress) =>
       uploadMedia(file, VIDEO, {

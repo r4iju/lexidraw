@@ -1,10 +1,6 @@
 import { act } from "react";
 import { afterAll, expect, mock, test } from "bun:test";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useMutation,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { installDom, render } from "~/test/dom";
 installDom();
 const originalFormData = globalThis.FormData;
@@ -15,40 +11,41 @@ afterAll(() => {
 const client = new QueryClient({
   defaultOptions: { mutations: { retry: false } },
 });
-const invalidate = async () => {};
 let revokeFails = true;
 function action(
   mutationFn: (input: unknown) => Promise<void>,
   options: { onSuccess?: () => Promise<void> },
 ) {
-  return useMutation({ mutationFn, onSuccess: options.onSuccess });
+  return { mutationFn, onSuccess: options.onSuccess };
 }
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => ({
-      pro: { status: { invalidate }, ownerAudit: { invalidate } },
-    }),
-    pro: {
-      ownerAudit: {
-        useQuery: () => ({ data: [], isPending: false, isError: false }),
-      },
-      grantEligibility: {
-        useMutation: (options: { onSuccess?: () => Promise<void> }) =>
-          action(async () => {}, options),
-      },
-      revoke: {
-        useMutation: (options: { onSuccess?: () => Promise<void> }) =>
-          action(async () => {
-            if (revokeFails) throw Error("refused");
-          }, options),
-      },
-      grantTrial: {
-        useMutation: (options: { onSuccess?: () => Promise<void> }) =>
-          action(async () => {}, options),
-      },
+const trpc = {
+  pro: {
+    status: { queryFilter: () => ({ queryKey: ["status"] }) },
+    ownerAudit: {
+      queryFilter: () => ({ queryKey: ["owner-audit"] }),
+      queryOptions: () => ({
+        queryKey: ["owner-audit"],
+        queryFn: async () => [],
+        initialData: [],
+      }),
+    },
+    grantEligibility: {
+      mutationOptions: (options: { onSuccess?: () => Promise<void> }) =>
+        action(async () => {}, options),
+    },
+    revoke: {
+      mutationOptions: (options: { onSuccess?: () => Promise<void> }) =>
+        action(async () => {
+          if (revokeFails) throw Error("refused");
+        }, options),
+    },
+    grantTrial: {
+      mutationOptions: (options: { onSuccess?: () => Promise<void> }) =>
+        action(async () => {}, options),
     },
   },
-}));
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
 const { ProOwnerTools } = await import("./pro-trial");
 async function submit(action: string) {
   const form = document.querySelector("form");

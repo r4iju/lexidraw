@@ -1,4 +1,5 @@
 "use client";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Select,
   SelectContent,
@@ -17,7 +18,7 @@ import { useBrowserByok } from "~/lib/byok/browser-session";
 import type { PowerPreference } from "~/lib/byok/preference";
 import { queryAccess } from "~/lib/generation/query-access";
 import { QueryNotice } from "~/lib/generation/query-notice";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 
 type Activity =
   | { status: "idle" }
@@ -34,14 +35,22 @@ export function AiPowerSection({
   accountId: string;
   proStatus: ProStatus;
 }) {
-  const query = api.auth.getPowerPreference.useQuery(undefined, {
-    initialData: preference,
-  });
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const query = useQuery(
+    trpc.auth.getPowerPreference.queryOptions(undefined, {
+      initialData: preference,
+    }),
+  );
   const access = queryAccess(query, true, "AI power preference");
-  const utils = api.useUtils();
-  const save = api.auth.setPowerPreference.useMutation({
-    onSuccess: () => utils.auth.getPowerPreference.invalidate(),
-  });
+  const save = useMutation(
+    trpc.auth.setPowerPreference.mutationOptions({
+      onSuccess: () =>
+        queryClient.invalidateQueries(
+          trpc.auth.getPowerPreference.queryFilter(),
+        ),
+    }),
+  );
   const [activity, setActivity] = useState<Activity>({ status: "idle" });
   const session = useBrowserByok(accountId);
   const credential = useSyncExternalStore(

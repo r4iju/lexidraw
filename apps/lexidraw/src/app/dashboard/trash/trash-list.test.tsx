@@ -15,23 +15,25 @@ const restored: string[] = [];
 const said: string[] = [];
 let revalidated = 0;
 
-mock.module("~/trpc/react", () => ({
-  api: {
-    entities: {
-      restore: {
-        useMutation: () => ({
-          isPending: false,
-          mutate: (
-            { id }: { id: string },
-            { onSuccess }: { onSuccess: (answer: object) => Promise<void> },
-          ) => {
-            restored.push(id);
-            return onSuccess({ id, parentId: restoredInto[id] ?? null });
-          },
-        }),
-      },
+const trpc = {
+  entities: {
+    restore: {
+      mutationOptions: () => ({
+        isPending: false,
+        mutate: (
+          { id }: { id: string },
+          { onSuccess }: { onSuccess: (answer: object) => Promise<void> },
+        ) => {
+          restored.push(id);
+          return onSuccess({ id, parentId: restoredInto[id] ?? null });
+        },
+      }),
     },
   },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+mock.module("@tanstack/react-query", () => ({
+  useMutation: (result: unknown) => result,
 }));
 mock.module("../server-actions", () => ({
   revalidateDashboard: async () => {

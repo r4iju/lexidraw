@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import {
   type ColumnFiltersState,
@@ -30,7 +31,7 @@ import {
 import { ChevronDown } from "lucide-react";
 import { usageColumns, type UsageRow } from "./columns";
 
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { keepPreviousData } from "@tanstack/react-query";
 import type { AllowedSortFields } from "./page";
 
@@ -60,6 +61,7 @@ export function UsageDataTable(props: {
   initialSortField: (typeof AllowedSortFields)[number];
   initialSortOrder: "asc" | "desc";
 }) {
+  const trpc = useTRPC();
   // URL sync removed for simplicity
   type ViewState = {
     sorting: SortingState;
@@ -104,17 +106,19 @@ export function UsageDataTable(props: {
     ? `${viewState.sorting[0].id}.${viewState.sorting[0].desc ? "desc" : "asc"}`
     : undefined;
 
-  const { data: apiRows, isFetching } = api.adminLlm.usage.list.useQuery(
-    {
-      page: viewState.pageIndex + 1,
-      size: pageSize,
-      route: viewState.routeFilter || undefined,
-      sort: sortParam,
-    },
-    {
-      placeholderData: keepPreviousData,
-      staleTime: 5_000,
-    },
+  const { data: apiRows, isFetching } = useQuery(
+    trpc.adminLlm.usage.list.queryOptions(
+      {
+        page: viewState.pageIndex + 1,
+        size: pageSize,
+        route: viewState.routeFilter || undefined,
+        sort: sortParam,
+      },
+      {
+        placeholderData: keepPreviousData,
+        staleTime: 5_000,
+      },
+    ),
   );
 
   const serverRows: UsageRow[] = React.useMemo(() => {

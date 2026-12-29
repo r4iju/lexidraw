@@ -1,4 +1,5 @@
 "use client";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
 import {
@@ -17,7 +18,7 @@ import { TextBook, TextInput, textMaximum } from "~/server/pro/contracts";
 import { confirmedNonAcceptance } from "~/lib/generation/pro-admission";
 import { queryAccess } from "~/lib/generation/query-access";
 import { QueryNotice } from "~/lib/generation/query-notice";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 export type ProStatus = RouterOutputs["pro"]["status"];
 export function credits(value: number) {
   return (value / 1_000_000).toLocaleString("en-US", {
@@ -95,6 +96,8 @@ export function ProTrialSection(props: TrialProps) {
   );
 }
 function ScopedProTrial({ initialStatus, accountId }: TrialProps) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const scope = JSON.stringify([
     typeof window === "undefined" ? "" : window.location.origin,
     accountId,
@@ -103,23 +106,27 @@ function ScopedProTrial({ initialStatus, accountId }: TrialProps) {
     const input = textSubmissions.get(scope);
     return input ? { kind: "submitted", input } : { kind: "idle" };
   });
-  const status = api.pro.status.useQuery(undefined, {
-    initialData: initialStatus,
-    refetchInterval: 2000,
-  });
-  const capability = api.pro.textCapability.useQuery();
+  const status = useQuery(
+    trpc.pro.status.queryOptions(undefined, {
+      initialData: initialStatus,
+      refetchInterval: 2000,
+    }),
+  );
+  const capability = useQuery(trpc.pro.textCapability.queryOptions());
   const access = queryAccess(capability, true, "Pro text capability");
-  const utils = api.useUtils();
-  const generate = api.pro.text.useMutation({
-    onSuccess: () => utils.pro.status.invalidate(),
-    onError: (error, input) => {
-      if (
-        confirmedNonAcceptance(error, "text", input.idempotencyKey) &&
-        textSubmissions.get(scope)?.idempotencyKey === input.idempotencyKey
-      )
-        textSubmissions.delete(scope);
-    },
-  });
+  const generate = useMutation(
+    trpc.pro.text.mutationOptions({
+      onSuccess: () =>
+        queryClient.invalidateQueries(trpc.pro.status.queryFilter()),
+      onError: (error, input) => {
+        if (
+          confirmedNonAcceptance(error, "text", input.idempotencyKey) &&
+          textSubmissions.get(scope)?.idempotencyKey === input.idempotencyKey
+        )
+          textSubmissions.delete(scope);
+      },
+    }),
+  );
   const rejected =
     submission.kind === "submitted" &&
     !!confirmedNonAcceptance(
@@ -127,17 +134,19 @@ function ScopedProTrial({ initialStatus, accountId }: TrialProps) {
       "text",
       submission.input.idempotencyKey,
     );
-  const recovery = api.pro.textRecovery.useQuery(
-    submission.kind === "submitted"
-      ? submission.input
-      : { idempotencyKey: "", text: "" },
-    {
-      enabled:
-        submission.kind === "submitted" &&
-        (generate.isError || generate.isIdle) &&
-        !rejected,
-      retry: false,
-    },
+  const recovery = useQuery(
+    trpc.pro.textRecovery.queryOptions(
+      submission.kind === "submitted"
+        ? submission.input
+        : { idempotencyKey: "", text: "" },
+      {
+        enabled:
+          submission.kind === "submitted" &&
+          (generate.isError || generate.isIdle) &&
+          !rejected,
+        retry: false,
+      },
+    ),
   );
   const owned = (value: RouterOutputs["pro"]["operation"] | undefined) =>
     value?.account_id === accountId &&
@@ -147,25 +156,29 @@ function ScopedProTrial({ initialStatus, accountId }: TrialProps) {
       ? value
       : undefined;
   const accepted = owned(recovery.data) ?? owned(generate.data);
-  const operation = api.pro.operation.useQuery(
-    { id: accepted?.id ?? "" },
-    {
-      enabled: !!accepted?.id,
-      retry: false,
-      refetchInterval: (q) =>
-        q.state.data && ["reserved", "running"].includes(q.state.data.state)
-          ? 1000
-          : false,
-    },
+  const operation = useQuery(
+    trpc.pro.operation.queryOptions(
+      { id: accepted?.id ?? "" },
+      {
+        enabled: !!accepted?.id,
+        retry: false,
+        refetchInterval: (q) =>
+          q.state.data && ["reserved", "running"].includes(q.state.data.state)
+            ? 1000
+            : false,
+      },
+    ),
   );
-  const cancel = api.pro.cancel.useMutation({
-    onSuccess: async () => {
-      await Promise.all([
-        utils.pro.status.invalidate(),
-        utils.pro.operation.invalidate(),
-      ]);
-    },
-  });
+  const cancel = useMutation(
+    trpc.pro.cancel.mutationOptions({
+      onSuccess: async () => {
+        await Promise.all([
+          queryClient.invalidateQueries(trpc.pro.status.queryFilter()),
+          queryClient.invalidateQueries(trpc.pro.operation.queryFilter()),
+        ]);
+      },
+    }),
+  );
   const periodBook = TextBook.safeParse(status.data.pricebook);
   const maximum =
     status.data.entitlementPeriodId && periodBook.success
@@ -203,7 +216,9 @@ function ScopedProTrial({ initialStatus, accountId }: TrialProps) {
           Could not refresh the allowance.{" "}
           <Button
             variant="outline"
-            onClick={() => void utils.pro.status.invalidate()}
+            onClick={() =>
+              void queryClient.invalidateQueries(trpc.pro.status.queryFilter())
+            }
           >
             Retry
           </Button>
@@ -304,7 +319,11 @@ function ScopedProTrial({ initialStatus, accountId }: TrialProps) {
           Could not refresh the result. The server keeps its accounting.{" "}
           <Button
             variant="outline"
-            onClick={() => void utils.pro.operation.invalidate()}
+            onClick={() =>
+              void queryClient.invalidateQueries(
+                trpc.pro.operation.queryFilter(),
+              )
+            }
           >
             Refresh result
           </Button>
@@ -351,20 +370,27 @@ const OwnerForm = z.object({
   end: z.string(),
 });
 export function ProOwnerTools() {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const [submittedAction, setSubmittedAction] = useState<{
     kind: "none" | z.infer<typeof OwnerForm>["action"];
   }>({ kind: "none" });
-  const utils = api.useUtils();
-  const audit = api.pro.ownerAudit.useQuery();
+  const audit = useQuery(trpc.pro.ownerAudit.queryOptions());
   const refresh = async () => {
     await Promise.all([
-      utils.pro.status.invalidate(),
-      utils.pro.ownerAudit.invalidate(),
+      queryClient.invalidateQueries(trpc.pro.status.queryFilter()),
+      queryClient.invalidateQueries(trpc.pro.ownerAudit.queryFilter()),
     ]);
   };
-  const grant = api.pro.grantEligibility.useMutation({ onSuccess: refresh });
-  const revoke = api.pro.revoke.useMutation({ onSuccess: refresh });
-  const trial = api.pro.grantTrial.useMutation({ onSuccess: refresh });
+  const grant = useMutation(
+    trpc.pro.grantEligibility.mutationOptions({ onSuccess: refresh }),
+  );
+  const revoke = useMutation(
+    trpc.pro.revoke.mutationOptions({ onSuccess: refresh }),
+  );
+  const trial = useMutation(
+    trpc.pro.grantTrial.mutationOptions({ onSuccess: refresh }),
+  );
   const latest =
     submittedAction.kind === "grant"
       ? grant

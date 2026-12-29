@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useState, useId } from "react";
 import {
   Dialog,
@@ -13,7 +14,7 @@ import { Input } from "~/components/ui/input";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import type { RouterOutputs } from "~/trpc/shared";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { toast } from "sonner";
 
 type Props = {
@@ -23,7 +24,8 @@ type Props = {
 };
 
 export default function EditUrlModal({ entity, isOpen, onOpenChange }: Props) {
-  const utils = api.useUtils();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const initialUrl = useMemo(() => {
     try {
       const parsed = JSON.parse(entity.elements ?? "{}") as { url?: string };
@@ -50,31 +52,39 @@ export default function EditUrlModal({ entity, isOpen, onOpenChange }: Props) {
     }
   }, [url]);
 
-  const saveMutation = api.entities.save.useMutation({
-    onSuccess: async () => {
-      toast.success(`Saved “${entity.title}”.`);
-      await utils.entities.load.invalidate({ id: entity.id });
-      onOpenChange(false);
-    },
-    onError(error) {
-      toast.error("Couldn’t save the link. Try again.", {
-        description: error.message,
-      });
-    },
-  });
+  const saveMutation = useMutation(
+    trpc.entities.save.mutationOptions({
+      onSuccess: async () => {
+        toast.success(`Saved “${entity.title}”.`);
+        await queryClient.invalidateQueries(
+          trpc.entities.load.queryFilter({ id: entity.id }),
+        );
+        onOpenChange(false);
+      },
+      onError(error) {
+        toast.error("Couldn’t save the link. Try again.", {
+          description: error.message,
+        });
+      },
+    }),
+  );
 
-  const distillMutation = api.entities.distillUrl.useMutation({
-    async onSuccess() {
-      toast.success("Saved the link and its text.");
-      await utils.entities.load.invalidate({ id: entity.id });
-      onOpenChange(false);
-    },
-    onError(error) {
-      toast.error("Saved the link, but couldn’t read the page.", {
-        description: error.message,
-      });
-    },
-  });
+  const distillMutation = useMutation(
+    trpc.entities.distillUrl.mutationOptions({
+      async onSuccess() {
+        toast.success("Saved the link and its text.");
+        await queryClient.invalidateQueries(
+          trpc.entities.load.queryFilter({ id: entity.id }),
+        );
+        onOpenChange(false);
+      },
+      onError(error) {
+        toast.error("Saved the link, but couldn’t read the page.", {
+          description: error.message,
+        });
+      },
+    }),
+  );
 
   const normalizedUrl = useMemo(() => {
     if (!url) return "";

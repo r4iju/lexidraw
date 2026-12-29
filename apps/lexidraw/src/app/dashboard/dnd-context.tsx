@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { configurator } from "@dnd-kit/abstract";
 import {
@@ -14,7 +15,7 @@ import {
   type DragEndEvent,
   DragOverlay,
 } from "@dnd-kit/react";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import type { RouterOutputs } from "~/trpc/shared";
 import { mayDrop } from "~/lib/entity-access";
 import { BesidePointer, measureChip } from "./beside-pointer";
@@ -100,11 +101,14 @@ const flyBack: DropAnimationFunction = ({ element, feedbackElement }) => {
 };
 
 export function DraggingContext({ children, sortBy, sortOrder }: Props) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const dropped = useRef<Entity | null>(null);
 
-  const utils = api.useUtils();
-
-  const { mutate: updateEntity } = api.entities.update.useMutation({
+  const { mutationKey, mutationFn } = trpc.entities.update.mutationOptions();
+  const { mutate: updateEntity } = useMutation({
+    mutationKey,
+    mutationFn,
     onMutate: async (vars) => {
       const moving = dropped.current;
       const element = document.getElementById(`entity-${vars.id}`);
@@ -125,22 +129,34 @@ export function DraggingContext({ children, sortBy, sortOrder }: Props) {
         sortOrder,
       } as const;
 
-      await utils.entities.list.cancel(oldParentKey);
-      await utils.entities.list.cancel(newParentKey);
+      await queryClient.cancelQueries(
+        trpc.entities.list.queryFilter(oldParentKey),
+      );
+      await queryClient.cancelQueries(
+        trpc.entities.list.queryFilter(newParentKey),
+      );
 
-      const oldParentData = utils.entities.list.getData(oldParentKey) ?? [];
-      const newParentData = utils.entities.list.getData(newParentKey) ?? [];
+      const oldParentData =
+        queryClient.getQueryData(trpc.entities.list.queryKey(oldParentKey)) ??
+        [];
+      const newParentData =
+        queryClient.getQueryData(trpc.entities.list.queryKey(newParentKey)) ??
+        [];
 
-      utils.entities.list.setData(oldParentKey, (current) =>
-        current ? current.filter((e) => e.id !== id) : [],
+      queryClient.setQueryData(
+        trpc.entities.list.queryKey(oldParentKey),
+        (current) => (current ? current.filter((e) => e.id !== id) : []),
       );
 
       const moved = oldParentData.find((e) => e.id === id) ?? moving;
-      utils.entities.list.setData(newParentKey, (current) => {
-        if (!current) return [];
-        if (!moved) return current;
-        return [...current, { ...moved, parentId: newParentId ?? null }];
-      });
+      queryClient.setQueryData(
+        trpc.entities.list.queryKey(newParentKey),
+        (current) => {
+          if (!current) return [];
+          if (!moved) return current;
+          return [...current, { ...moved, parentId: newParentId ?? null }];
+        },
+      );
 
       return {
         oldParentKey,
@@ -155,13 +171,23 @@ export function DraggingContext({ children, sortBy, sortOrder }: Props) {
       if (!element) return;
       element.classList.remove("hidden");
 
-      utils.entities.list.setData(context.oldParentKey, context.oldParentData);
-      utils.entities.list.setData(context.newParentKey, context.newParentData);
+      queryClient.setQueryData(
+        trpc.entities.list.queryKey(context.oldParentKey),
+        context.oldParentData,
+      );
+      queryClient.setQueryData(
+        trpc.entities.list.queryKey(context.newParentKey),
+        context.newParentData,
+      );
     },
     onSuccess: async (_res, _vars, context) => {
       if (!context) return;
-      await utils.entities.list.invalidate(context.oldParentKey);
-      await utils.entities.list.invalidate(context.newParentKey);
+      await queryClient.invalidateQueries(
+        trpc.entities.list.queryFilter(context.oldParentKey),
+      );
+      await queryClient.invalidateQueries(
+        trpc.entities.list.queryFilter(context.newParentKey),
+      );
 
       await revalidateDashboard();
     },

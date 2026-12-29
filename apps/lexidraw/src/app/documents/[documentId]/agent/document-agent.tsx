@@ -1,9 +1,10 @@
 "use client";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { DeviceAgentPanel } from "~/lib/agent/device-panel";
 import { Button } from "~/components/ui/button";
 import { useState } from "react";
 import { useSession } from "next-auth/react";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { AgentActionView, type AgentViewState } from "~/lib/agent/action-view";
 import { AgentInput } from "~/lib/agent/contracts";
 import type { AgentInput as Input } from "~/lib/agent/contracts";
@@ -18,10 +19,13 @@ type Activity =
   | { kind: "result"; result: Result; cancellation: "current" | "uncertain" }
   | { kind: "error"; reason: string };
 export function DocumentAgent({ documentId }: { documentId: string }) {
+  const trpc = useTRPC();
   const session = useSession();
-  const power = api.auth.getPowerPreference.useQuery(undefined, {
-    enabled: session.status === "authenticated",
-  });
+  const power = useQuery(
+    trpc.auth.getPowerPreference.queryOptions(undefined, {
+      enabled: session.status === "authenticated",
+    }),
+  );
   if (session.status === "loading") return <p>Checking account access...</p>;
   if (session.status !== "authenticated")
     return <p>Sign in to read or run document actions.</p>;
@@ -60,28 +64,37 @@ function ProDocumentAgent({
   accountId: string;
   generationSelected: boolean;
 }) {
-  const utils = api.useUtils();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const [activity, setActivity] = useState<Activity>({
     kind: "ready",
     restore: true,
   });
-  const capability = api.agentPower.capability.useQuery();
+  const capability = useQuery(trpc.agentPower.capability.queryOptions());
   const invalidate = () =>
     Promise.all([
-      utils.agentPower.invalidate(),
-      utils.pro.status.invalidate(),
-      utils.entities.load.invalidate(),
+      queryClient.invalidateQueries(trpc.agentPower.pathFilter()),
+      queryClient.invalidateQueries(trpc.pro.status.queryFilter()),
+      queryClient.invalidateQueries(trpc.entities.load.queryFilter()),
     ]);
-  const quote = api.agentPower.quote.useMutation({ onSettled: invalidate });
-  const start = api.agentPower.start.useMutation({ onSettled: invalidate });
-  const cancel = api.agentPower.cancel.useMutation({ onSettled: invalidate });
-  const current = api.agentPower.current.useQuery(
-    { documentId },
-    {
-      enabled:
-        (activity.kind === "ready" && activity.restore) ||
-        activity.kind === "acceptanceUncertain",
-    },
+  const quote = useMutation(
+    trpc.agentPower.quote.mutationOptions({ onSettled: invalidate }),
+  );
+  const start = useMutation(
+    trpc.agentPower.start.mutationOptions({ onSettled: invalidate }),
+  );
+  const cancel = useMutation(
+    trpc.agentPower.cancel.mutationOptions({ onSettled: invalidate }),
+  );
+  const current = useQuery(
+    trpc.agentPower.current.queryOptions(
+      { documentId },
+      {
+        enabled:
+          (activity.kind === "ready" && activity.restore) ||
+          activity.kind === "acceptanceUncertain",
+      },
+    ),
   );
   const candidate =
     activity.kind === "result"
@@ -96,17 +109,19 @@ function ProDocumentAgent({
           : null;
   const result =
     candidate?.operation.account_id === accountId ? candidate : null;
-  const operation = api.agentPower.operation.useQuery(
-    { id: result?.operation.id ?? "" },
-    {
-      enabled: !!result,
-      refetchInterval: (query) =>
-        ["reserved", "running"].includes(
-          query.state.data?.operation.state ?? result?.operation.state ?? "",
-        )
-          ? 1000
-          : false,
-    },
+  const operation = useQuery(
+    trpc.agentPower.operation.queryOptions(
+      { id: result?.operation.id ?? "" },
+      {
+        enabled: !!result,
+        refetchInterval: (query) =>
+          ["reserved", "running"].includes(
+            query.state.data?.operation.state ?? result?.operation.state ?? "",
+          )
+            ? 1000
+            : false,
+      },
+    ),
   );
   const detail =
     operation.data?.operation.account_id === accountId &&

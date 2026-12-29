@@ -1,6 +1,7 @@
 "use client";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import type { ProStatus } from "./pro-trial";
 export function ProBillingDetails({
   billing,
@@ -65,19 +66,24 @@ export function ProBillingDetails({
   );
 }
 export function ProBillingSection({ status }: { status: ProStatus }) {
-  const utils = api.useUtils();
-  const checkout = api.pro.sandboxCheckout.useMutation({
-    onSuccess: async (data) => {
-      await utils.pro.status.invalidate();
-      window.location.assign(data.url);
-    },
-  });
-  const management = api.pro.sandboxManagement.useMutation({
-    onSuccess: async (data) => {
-      await utils.pro.status.invalidate();
-      window.location.assign(data.url);
-    },
-  });
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const checkout = useMutation(
+    trpc.pro.sandboxCheckout.mutationOptions({
+      onSuccess: async (data) => {
+        await queryClient.invalidateQueries(trpc.pro.status.queryFilter());
+        window.location.assign(data.url);
+      },
+    }),
+  );
+  const management = useMutation(
+    trpc.pro.sandboxManagement.mutationOptions({
+      onSuccess: async (data) => {
+        await queryClient.invalidateQueries(trpc.pro.status.queryFilter());
+        window.location.assign(data.url);
+      },
+    }),
+  );
   const pending = checkout.isPending || management.isPending;
   return (
     <section className="flex flex-col gap-3" aria-label="Sandbox billing">

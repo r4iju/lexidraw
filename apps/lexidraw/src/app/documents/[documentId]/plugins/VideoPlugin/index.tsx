@@ -1,3 +1,4 @@
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $wrapNodeInElement } from "@lexical/utils";
 import {
@@ -27,7 +28,7 @@ import { VideoNode, type VideoPayload } from "../../nodes/VideoNode/VideoNode";
 import { INSERT_VIDEO_COMMAND } from "./commands";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "~/components/ui/tabs";
 import { Input } from "~/components/ui/input";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import FormProvider from "~/components/hook-form";
 import { useFieldArray, useForm } from "react-hook-form";
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
@@ -174,6 +175,7 @@ export default function VideoPlugin(): React.JSX.Element | null {
 
 /** Cookies for sites that only share video with a signed-in viewer. */
 function VideoDownloadSettings({ onClose }: { onClose: () => void }) {
+  const trpc = useTRPC();
   const schema = z.object({
     cookies: z.array(
       z.object({
@@ -182,9 +184,10 @@ function VideoDownloadSettings({ onClose }: { onClose: () => void }) {
       }),
     ),
   });
-  const { data: cookies } = api.entities.getCookies.useQuery();
-  const { mutate: setCookies, isPending } =
-    api.entities.setCookies.useMutation();
+  const { data: cookies } = useQuery(trpc.entities.getCookies.queryOptions());
+  const { mutate: setCookies, isPending } = useMutation(
+    trpc.entities.setCookies.mutationOptions(),
+  );
   const methods = useForm({
     resolver: standardSchemaResolver(schema),
     defaultValues: {

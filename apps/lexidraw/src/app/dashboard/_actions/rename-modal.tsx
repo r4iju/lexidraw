@@ -1,7 +1,8 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { api } from "~/trpc/react";
+import { useTRPC } from "~/trpc/react";
 import { Input } from "~/components/ui/input";
 import { Button } from "~/components/ui/button";
 import {
@@ -28,9 +29,10 @@ type Props = {
 };
 
 const RenameEntityModal = ({ entity, isOpen, onOpenChange }: Props) => {
+  const trpc = useTRPC();
   const router = useRouter();
   const [newTitle, setNewTitle] = useState(entity.title);
-  const { mutate } = api.entities.update.useMutation();
+  const { mutate } = useMutation(trpc.entities.update.mutationOptions());
   const [isLoading, setIsLoading] = useState(false);
 
   const canRename = newTitle.trim() !== "" && !isLoading;

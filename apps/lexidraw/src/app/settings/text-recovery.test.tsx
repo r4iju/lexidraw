@@ -1,11 +1,6 @@
 import { act } from "react";
 import { afterAll, expect, mock, test } from "bun:test";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useMutation,
-  useQuery,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   PRICEBOOK,
   trialPolicy,
@@ -83,91 +78,78 @@ function operation(input: Input): Operation {
     created_at: 1000,
   };
 }
-const invalidate = async () => {};
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => ({
-      pro: {
-        status: { invalidate },
-        operation: { invalidate },
-        textRecovery: { invalidate },
-      },
-    }),
-    pro: {
-      status: {
-        useQuery: () =>
-          useQuery({
-            queryKey: ["status"],
-            queryFn: async () => initialStatus,
-            initialData: initialStatus,
-            staleTime: Infinity,
-          }),
-      },
-      textCapability: {
-        useQuery: () =>
-          useQuery({
-            queryKey: ["capability"],
-            queryFn: async () => ({ available: true, reason: "Fixture" }),
-            initialData: { available: true, reason: "Fixture" },
-            staleTime: Infinity,
-          }),
-      },
-      text: {
-        useMutation: (options: { onSuccess?: () => unknown }) =>
-          useMutation({
-            mutationFn: async (input: Input): Promise<Operation> => {
-              submitted.push(input);
-              throw Error("Lost acceptance reply");
-            },
-            onSuccess: async () => {
-              await options.onSuccess?.();
-            },
-          }),
-      },
-      textRecovery: {
-        useQuery: (input: Input, options: { enabled: boolean }) =>
-          useQuery({
-            queryKey: ["recovery", input],
-            queryFn: async () => {
-              reads.push(input);
-              if (!found) throw Error("Operation not found yet");
-              return operation(input);
-            },
-            ...options,
-            retry: false,
-          }),
-      },
-      operation: {
-        useQuery: (_input: unknown, options: { enabled: boolean }) =>
-          useQuery({
-            queryKey: ["operation"],
-            queryFn: async () => operation(submitted[0]!),
-            ...options,
-          }),
-      },
-      cancel: {
-        useMutation: () =>
-          useMutation({ mutationFn: async () => operation(submitted[0]!) }),
-      },
-      sandboxCheckout: {
-        useMutation: () =>
-          useMutation({
-            mutationFn: async () => {
-              throw Error("No billing");
-            },
-          }),
-      },
-      sandboxManagement: {
-        useMutation: () =>
-          useMutation({
-            mutationFn: async () => {
-              throw Error("No billing");
-            },
-          }),
-      },
+const trpc = {
+  pro: {
+    status: {
+      queryFilter: () => ({ queryKey: ["status"] }),
+      queryOptions: () => ({
+        queryKey: ["status"],
+        queryFn: async () => initialStatus,
+        initialData: initialStatus,
+        staleTime: Infinity,
+      }),
+    },
+    textCapability: {
+      queryOptions: () => ({
+        queryKey: ["capability"],
+        queryFn: async () => ({ available: true, reason: "Fixture" }),
+        initialData: { available: true, reason: "Fixture" },
+        staleTime: Infinity,
+      }),
+    },
+    text: {
+      mutationOptions: (options: { onSuccess?: () => unknown }) => ({
+        mutationFn: async (input: Input): Promise<Operation> => {
+          submitted.push(input);
+          throw Error("Lost acceptance reply");
+        },
+        onSuccess: async () => {
+          await options.onSuccess?.();
+        },
+      }),
+    },
+    textRecovery: {
+      queryOptions: (input: Input, options: { enabled: boolean }) => ({
+        queryKey: ["recovery", input],
+        queryFn: async () => {
+          reads.push(input);
+          if (!found) throw Error("Operation not found yet");
+          return operation(input);
+        },
+        ...options,
+        retry: false,
+      }),
+    },
+    operation: {
+      queryFilter: () => ({ queryKey: ["operation"] }),
+      queryOptions: (_input: unknown, options: { enabled: boolean }) => ({
+        queryKey: ["operation"],
+        queryFn: async () => operation(submitted[0]!),
+        ...options,
+      }),
+    },
+    cancel: {
+      mutationOptions: () => ({
+        mutationFn: async () => operation(submitted[0]!),
+      }),
+    },
+    sandboxCheckout: {
+      mutationOptions: () => ({
+        mutationFn: async () => {
+          throw Error("No billing");
+        },
+      }),
+    },
+    sandboxManagement: {
+      mutationOptions: () => ({
+        mutationFn: async () => {
+          throw Error("No billing");
+        },
+      }),
     },
   },
-}));
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
 const { ProTrialSection } = await import("./pro-trial");
 async function flush() {
   await act(async () => {

@@ -20,23 +20,31 @@ const BLOCK = {
 /** Every request for the block's saved source, as the running view makes them. */
 const reads: unknown[] = [];
 let savedRevision = BLOCK.revision;
-mock.module("~/trpc/react", () => ({
-  api: {
-    useUtils: () => ({
-      htmlBlocks: {
-        get: {
-          fetch: async (input: unknown) => {
-            reads.push(input);
-            return { block: { ...BLOCK, revision: savedRevision } };
-          },
+const trpc = {
+  htmlBlocks: {
+    preview: { queryOptions: () => ({ data: undefined, isError: false }) },
+    get: {
+      queryOptions: (input: unknown) => ({
+        data: undefined,
+        isError: false,
+        queryFn: async () => {
+          reads.push(input);
+          return { block: { ...BLOCK, revision: savedRevision } };
         },
-      },
-    }),
-    htmlBlocks: {
-      preview: { useQuery: () => ({ data: undefined, isError: false }) },
-      get: { useQuery: () => ({ data: undefined, isError: false }) },
+      }),
     },
   },
+};
+mock.module("~/trpc/react", () => ({ useTRPC: () => trpc }));
+const queryClient = {
+  fetchQuery: (options: { queryFn: () => Promise<unknown> }) =>
+    options.queryFn(),
+};
+const { keepPreviousData } = await import("@tanstack/react-query");
+mock.module("@tanstack/react-query", () => ({
+  keepPreviousData,
+  useQuery: (result: unknown) => result,
+  useQueryClient: () => queryClient,
 }));
 mock.module("next/navigation", () => ({
   useParams: () => ({ documentId: "doc-1" }),

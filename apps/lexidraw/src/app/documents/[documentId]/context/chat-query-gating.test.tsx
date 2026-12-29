@@ -1,10 +1,12 @@
+import { createTRPCClient } from "@trpc/client";
 import { expect, test } from "bun:test";
 import { act } from "react";
 import { SessionProvider } from "next-auth/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { getQueryKey } from "@trpc/react-query";
+import { createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { observable } from "@trpc/server/observable";
-import { api } from "~/trpc/react";
+import { TRPCProvider } from "~/trpc/react";
+import type { AppRouter } from "~/server/api/root";
 import { installDom, render } from "~/test/dom";
 import { LLMProvider, useLLM } from "./llm-context";
 installDom("http://localhost");
@@ -20,11 +22,7 @@ test("signed-out chat ignores cached Pro preference without requesting protected
   const query = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
-  query.setQueryData(
-    getQueryKey(api.auth.getPowerPreference, undefined, "query"),
-    { mode: "pro" },
-  );
-  const client = api.createClient({
+  const client = createTRPCClient<AppRouter>({
     links: [
       () =>
         ({ op }) =>
@@ -42,6 +40,8 @@ test("signed-out chat ignores cached Pro preference without requesting protected
           }),
     ],
   });
+  const trpc = createTRPCOptionsProxy({ client, queryClient: query });
+  query.setQueryData(trpc.auth.getPowerPreference.queryKey(), { mode: "pro" });
   function Status() {
     const llm = useLLM();
     return <p>{llm.chatCapability}</p>;
@@ -49,7 +49,7 @@ test("signed-out chat ignores cached Pro preference without requesting protected
   const view = await render(
     <SessionProvider session={null}>
       <QueryClientProvider client={query}>
-        <api.Provider client={client} queryClient={query}>
+        <TRPCProvider trpcClient={client} queryClient={query}>
           <LLMProvider
             initialConfig={{
               chat: config,
@@ -59,7 +59,7 @@ test("signed-out chat ignores cached Pro preference without requesting protected
           >
             <Status />
           </LLMProvider>
-        </api.Provider>
+        </TRPCProvider>
       </QueryClientProvider>
     </SessionProvider>,
   );

@@ -1,4 +1,5 @@
 "use client";
+import { keepPreviousData } from "@tanstack/react-query";
 import {
   HTMLBlockNode as HeadlessHTMLBlockNode,
   SavedHTMLBlockSchema,
@@ -6,7 +7,6 @@ import {
   type HTMLBlockTheme,
   type SavedHTMLBlock,
 } from "@packages/lexical-nodes";
-import { keepPreviousData } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
   type ReactNode,
@@ -16,7 +16,8 @@ import {
   useState,
 } from "react";
 import { useParams } from "next/navigation";
-import { api } from "~/trpc/react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTRPC } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 import { useHTMLBlockPreviews } from "../HTMLBlockPreviews";
 /** Content taller than this scrolls inside the block, so no block takes over the page. */
@@ -100,47 +101,52 @@ function useNearScreen() {
   return [setElement, near] as const;
 }
 function SavedBlock({ block }: { block: SavedHTMLBlock }) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const params = useParams<{ documentId?: string; id?: string }>();
   const documentId = params.documentId ?? params.id ?? "";
   const supplied = useHTMLBlockPreviews();
   const theme = useReaderTheme();
   const [frame, width] = useFrameWidth();
   const [section, near] = useNearScreen();
-  const preview = api.htmlBlocks.preview.useQuery(
-    {
-      id: documentId,
-      blockId: block.id,
-      revision: block.revision,
-      width: width ?? 800,
-      theme: theme ?? "light",
-    },
-    {
-      enabled:
-        supplied === null &&
-        Boolean(documentId) &&
-        width !== undefined &&
-        theme !== undefined,
-      retry: false,
-      refetchOnWindowFocus: false,
-      staleTime: Infinity,
-      placeholderData: keepPreviousData,
-    },
+  const preview = useQuery(
+    trpc.htmlBlocks.preview.queryOptions(
+      {
+        id: documentId,
+        blockId: block.id,
+        revision: block.revision,
+        width: width ?? 800,
+        theme: theme ?? "light",
+      },
+      {
+        enabled:
+          supplied === null &&
+          Boolean(documentId) &&
+          width !== undefined &&
+          theme !== undefined,
+        retry: false,
+        refetchOnWindowFocus: false,
+        staleTime: Infinity,
+        placeholderData: keepPreviousData,
+      },
+    ),
   );
-  const utils = api.useUtils();
   const [run, setRun] = useState<
     | { phase: "preview" }
     | { phase: "starting"; attempt: number }
     | { phase: "running"; attempt: number }
     | { phase: "failed"; message: string }
   >({ phase: "preview" });
-  const current = api.htmlBlocks.get.useQuery(
-    { id: documentId, blockId: block.id },
-    {
-      enabled: run.phase === "running" && supplied === null && near,
-      retry: false,
-      refetchInterval: 5000,
-      staleTime: 4000,
-    },
+  const current = useQuery(
+    trpc.htmlBlocks.get.queryOptions(
+      { id: documentId, blockId: block.id },
+      {
+        enabled: run.phase === "running" && supplied === null && near,
+        retry: false,
+        refetchInterval: 5000,
+        staleTime: 4000,
+      },
+    ),
   );
   const invalidated =
     run.phase === "running" &&
@@ -172,9 +178,11 @@ function SavedBlock({ block }: { block: SavedHTMLBlock }) {
     setRun({ phase: "starting", attempt });
     setDiverged(false);
     try {
-      const saved = await utils.htmlBlocks.get.fetch(
-        { id: documentId, blockId: block.id },
-        { staleTime: 0 },
+      const saved = await queryClient.fetchQuery(
+        trpc.htmlBlocks.get.queryOptions(
+          { id: documentId, blockId: block.id },
+          { staleTime: 0 },
+        ),
       );
       if (attempt !== latestAttempt.current) return;
       if (saved.block.revision !== block.revision)
