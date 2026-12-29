@@ -261,7 +261,6 @@ export function PoliciesEditor({
           maxOutputTokens: 64,
           allowedModels: [
             { provider: "openrouter", modelId: "deepseek/deepseek-v4.1-flash" },
-            { provider: "openai", modelId: "gpt-5.4-nano" },
           ],
           enforcedCaps: {
             maxOutputTokensByProvider: {

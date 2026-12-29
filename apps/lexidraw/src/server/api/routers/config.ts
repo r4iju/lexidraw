@@ -14,7 +14,6 @@ import {
   DEFAULT_GOOGLE_AGENT_MODEL_ID,
   DEFAULT_GOOGLE_AUTOCOMPLETE_MODEL_ID,
   DEFAULT_GOOGLE_CHAT_MODEL_ID,
-  DEFAULT_OPENAI_AUTOCOMPLETE_MODEL_ID,
 } from "~/lib/llm-models";
 
 export const LlmBaseConfigSchema = z.object({
@@ -173,47 +172,6 @@ function patchConfigSubtree(
 }
 
 export const configRouter = createTRPCRouter({
-  getAutocompleteModelOptions: protectedProcedure.query(async ({ ctx }) => {
-    const [policy] = await ctx.drizzle
-      .select({
-        provider: schema.llmPolicies.provider,
-        modelId: schema.llmPolicies.modelId,
-        allowedModels: schema.llmPolicies.allowedModels,
-      })
-      .from(schema.llmPolicies)
-      .where(eq(schema.llmPolicies.mode, "autocomplete"))
-      .limit(1);
-
-    const allowed = Array.isArray(policy?.allowedModels)
-      ? policy.allowedModels
-      : [];
-
-    // Autocomplete currently uses OpenAI Responses API in server actions/routes,
-    // so only OpenAI model IDs are meaningful here.
-    const openaiAllowed = allowed
-      .filter((m) => m?.provider === "openai" && typeof m.modelId === "string")
-      .map((m) => m.modelId);
-
-    // Ensure the policy default is present if it's OpenAI (even if allowlist is empty/misaligned).
-    const defaultIfOpenai =
-      policy?.provider === "openai" && typeof policy.modelId === "string"
-        ? policy.modelId
-        : undefined;
-
-    const uniqueIds = Array.from(
-      new Set([
-        ...(defaultIfOpenai ? [defaultIfOpenai] : []),
-        ...openaiAllowed,
-      ]),
-    ).filter(Boolean);
-
-    return {
-      defaultModelId:
-        defaultIfOpenai ?? uniqueIds[0] ?? DEFAULT_OPENAI_AUTOCOMPLETE_MODEL_ID,
-      models: uniqueIds.map((id) => ({ id, label: id })),
-    };
-  }),
-
   // --- Autocomplete (separate, minimal engine) ---
   getAutocompleteConfig: publicProcedure.query(async ({ ctx }) => {
     const config = await storedConfig(ctx);
