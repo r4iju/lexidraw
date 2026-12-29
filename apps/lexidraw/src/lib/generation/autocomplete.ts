@@ -17,7 +17,8 @@ export function createCredentialReference(): CredentialReference {
 export type TextModelConfig = {
   provider: string;
   modelId: string;
-  temperature: number;
+  /** Left out for models that do not take one. */
+  temperature?: number;
   maxOutputTokens: number;
 };
 export type TextUsage = {

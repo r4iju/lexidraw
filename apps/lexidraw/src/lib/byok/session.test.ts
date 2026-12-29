@@ -191,6 +191,10 @@ test("device autocomplete uses shared generation without an app operation or cre
   expect(body.messages[0].role).toBe("system");
   expect(body.messages[1].content).toContain("Hello <cursor/>");
   expect(body.max_tokens).toBe(64);
+  // The model reasons unless told not to, and would spend all 64 tokens on it.
+  expect(body.model).toBe("openai/gpt-6-luna");
+  expect(body.reasoning).toEqual({ effort: "none" });
+  expect(body).not.toHaveProperty("temperature");
 });
 
 test("non-secret artifact uploads remain usable in a protected session", async () => {

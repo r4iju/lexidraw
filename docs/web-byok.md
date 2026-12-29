@@ -9,8 +9,8 @@ this connection check does not enable images, narration, agents, or paid search.
 The password input has no form name, so native submission before hydration cannot
 serialize it. Validation clears the input and sends a bounded 16-token request
 only to `https://openrouter.ai/api/v1/chat/completions`. Continuations use the
-shared autocomplete core, a fixed `openai/gpt-4.1-mini` configuration, and a
-64-token ceiling. Requests omit cookies, reject redirects, have a 30-second
+shared autocomplete core, the fixed model in `lib/byok/text-model.ts`
+(`openai/gpt-6-luna` with reasoning off), and a 64-token ceiling. Requests omit cookies, reject redirects, have a 30-second
 request timeout, and never retry or fall back to app-owned keys. Provider errors
 and invalid/echoed output become fixed non-secret diagnostics.
 

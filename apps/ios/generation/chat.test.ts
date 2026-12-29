@@ -9,7 +9,8 @@ test("native chat shares bounded history and task preparation without transferri
   const request = nativeChatRequest(JSON.stringify(input));
   expect(request).toMatchObject({
     stream: true,
-    model: "openai/gpt-4.1-mini",
+    model: "openai/gpt-6-luna",
+    reasoning: { effort: "none" },
     messages: [
       { role: "system" },
       { role: "assistant", content: "Closed." },
