@@ -37,7 +37,7 @@ function fontsUnder(dir: string): Map<string, string> {
 
 mock.module("@sparticuz/chromium", () => ({
   default: {
-    args: ["--single-process"],
+    args: ["--from-chromium-package"],
     async executablePath() {
       events.push("preparation");
       await preparationGate;
@@ -117,7 +117,7 @@ test("the serverless Chromium starts with every render font installed for fontco
     ),
   );
   expect(launchOptions?.args).toEqual([
-    "--single-process",
+    "--from-chromium-package",
     "--proxy-server=http://proxy:1",
   ]);
   expect(launchOptions?.executablePath).toBe(path.join(lambdaTmp, "chromium"));

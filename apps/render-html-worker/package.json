@@ -17,10 +17,10 @@
   "dependencies": {
     "@packages/lexical-nodes": "workspace:*",
     "@packages/lib": "workspace:*",
-    "@sparticuz/chromium": "^153.0.0",
+    "@sparticuz/chromium": "^158.0.1",
     "linkedom": "0.18.12",
     "next": "16.4.6",
-    "puppeteer-core": "^25.17.0",
+    "puppeteer-core": "^26.3.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
@@ -33,7 +33,7 @@
     "@types/react-dom": "19.3.0",
     "pixelmatch": "^7.2.0",
     "pngjs": "^7.0.0",
-    "puppeteer": "^25.17.0",
+    "puppeteer": "^26.3.0",
     "typescript": "7.1.2"
   }
 }
