@@ -4,7 +4,7 @@ Verified against official public documentation on **2026-10-10**. USD, standard 
 
 ## Historical implementation before #276
 
-`apps/lexidraw/src/lib/llm-models.ts` defaults OpenAI chat/agent to `gpt-5.2`, autocomplete to `gpt-5.4-nano`, and planning to `gpt-5-nano`. Google chat/agent uses `gemini-3-pro-preview`. These constants do not establish production usage or account availability.
+`apps/lexidraw/src/lib/llm-models.ts` defaults OpenAI chat/agent to `gpt-5.2` and autocomplete to `gpt-5.4-nano`. Planning used `gpt-5-nano`; that planner is gone. Google chat/agent uses `gemini-3-pro-preview`. These constants do not establish production usage or account availability.
 
 Document narration selects Google in production by default (`server/tts/choose-provider.ts`). `workflows/document-tts/ensure-chunk-synthesized-step.ts` passes server credentials explicitly. Providers support an optional key argument, but that is not evidence of a complete user-key workflow. Google synthesis uses `gemini-3.8-flash-lite-tts`; OpenAI uses `gpt-4o-mini-tts`. Cached chunks return before synthesis.
 
@@ -19,7 +19,7 @@ Text prices per million tokens:
 | [GPT-5.2](https://developers.openai.com/api/docs/models/gpt-5.2) | $1.75 | $0.175 | $14 | Current chat/agent default |
 | [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) | $0.75 | $0.075 | $4.50 | Candidate for evaluation, not a quality-equivalent replacement proven here |
 | [GPT-5.4 nano](https://developers.openai.com/api/docs/models/gpt-5.4-nano) | $0.20 | $0.02 | $1.25 | Current autocomplete default |
-| [GPT-5 nano](https://developers.openai.com/api/docs/models/gpt-5-nano) | $0.05 | $0.005 | $0.40 | Current planner, documentation marks deprecated |
+| [GPT-5 nano](https://developers.openai.com/api/docs/models/gpt-5-nano) | $0.05 | $0.005 | $0.40 | Former planner, shut down 2026-12-11 |
 
 [GPT-4o mini TTS](https://developers.openai.com/api/docs/models/gpt-4o-mini-tts) lists $0.60/million text input tokens and $12/million audio output tokens, and is marked deprecated. Do not launch a new long-term promise tied to this model without resolving its migration. No per-minute conversion is assumed here.
 

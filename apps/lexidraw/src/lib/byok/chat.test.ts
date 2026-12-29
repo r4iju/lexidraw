@@ -50,7 +50,8 @@ test("direct chat sends saved conversation only to the fixed provider and stream
   expect(request?.headers.get("Authorization")).toBe(`Bearer ${key}`);
   expect(await request?.clone().json()).toMatchObject({
     stream: true,
-    model: "openai/gpt-4.1-mini",
+    model: "openai/gpt-6-luna",
+    reasoning: { effort: "none" },
     messages: [
       { role: "system" },
       { role: "assistant", content: "It is closed." },

@@ -195,7 +195,7 @@ private final class NoProviderRedirects: NSObject, URLSessionTaskDelegate, Senda
           .init(role: "system", content: prepared.system),
           .init(role: "user", content: prepared.prompt),
         ],
-        temperature: prepared.config.temperature, max_tokens: prepared.config.maxOutputTokens))
+        reasoning: prepared.reasoning, max_tokens: prepared.config.maxOutputTokens))
     let data = try await request(path: "/api/v1/chat/completions", body: body, reference: reference)
     guard let response = try? JSONDecoder().decode(Completion.self, from: data),
       response.choices.count == 1,
@@ -426,13 +426,14 @@ private final class NoProviderRedirects: NSObject, URLSessionTaskDelegate, Senda
 private struct Prepared: Decodable {
   struct Config: Decodable {
     let modelId: String
-    let temperature: Double
     let maxOutputTokens: Int
   }
   let config: Config
   let system: String
   let prompt: String
+  let reasoning: Reasoning
 }
+private struct Reasoning: Codable { let effort: String }
 private struct CompletionRequest: Encodable {
   struct Message: Encodable {
     let role: String
@@ -440,7 +441,7 @@ private struct CompletionRequest: Encodable {
   }
   let model: String
   let messages: [Message]
-  let temperature: Double
+  let reasoning: Reasoning
   let max_tokens: Int
 }
 private struct Completion: Decodable {

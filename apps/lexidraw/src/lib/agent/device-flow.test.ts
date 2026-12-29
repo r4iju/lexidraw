@@ -67,7 +67,8 @@ test("device planning and decisions call only OpenRouter; ordinary edit is key-f
       "Bearer opaque-device-test-secret-288",
     );
     const body = await request.json();
-    expect(body.model).toBe("openai/gpt-4.1-mini");
+    expect(body.model).toBe("openai/gpt-6-luna");
+    expect(body.reasoning).toEqual({ effort: "none" });
     expect(body.max_tokens).toBe(512);
     expect(body).not.toHaveProperty("tools");
   }

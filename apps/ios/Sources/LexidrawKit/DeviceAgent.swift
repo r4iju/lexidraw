@@ -170,7 +170,7 @@ extension Session {
   _ = try await deviceAgentSource(document: document)
   let runtime = try await nativeAI(), identity = try await accountIdentity()
   guard let root = aiHandle.narrationDirectory else { throw NativeAIError.unavailable }
-  let scope = SHA256.hash(data: Data((identity.id + "\n" + document + "\nopenrouter-gpt41mini-agent-v1").utf8)).map { String(format: "%02x", $0) }.joined()
+  let scope = SHA256.hash(data: Data((identity.id + "\n" + document + "\nopenrouter-gpt6luna-agent-v1").utf8)).map { String(format: "%02x", $0) }.joined()
   let owner = try NativeArtifactOwner(origin: origin, account: identity.id, document: document, namespace: "agent-v2")
   let directory = root.appending(path: owner.storageKey)
   return NativeDeviceAgentFlow(account: identity.id, document: document, runtime: runtime, directory: directory, owner: owner, legacyDirectory: root.appending(path: scope), read: {

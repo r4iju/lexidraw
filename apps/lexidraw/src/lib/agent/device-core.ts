@@ -2,8 +2,9 @@ import { z } from "zod";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { ImageArtifact } from "../images/contracts";
+import { BYOK_TEXT_MODEL } from "../byok/text-model";
 import { imageRequest } from "../images/format";
-export const DEVICE_AGENT_CONFIG = "openrouter-gpt41mini-agent-v1";
+export const DEVICE_AGENT_CONFIG = "openrouter-gpt6luna-agent-v1";
 export const DEVICE_AGENT_UNAVAILABLE =
   "Device document actions await verified OpenRouter account access, request bounds and quality. Search and sandbox delegation are unavailable. Images await verified provider bounds.";
 const utf8 = (text: string) =>
@@ -227,13 +228,12 @@ export function deviceAgentRequest(value: AgentCheckpoint) {
   });
   if (utf8(content).length > 6000) throw new Error("Input cap exceeded");
   return {
-    model: "openai/gpt-4.1-mini",
+    ...BYOK_TEXT_MODEL,
     messages: [
       { role: "system", content: system },
       { role: "user", content },
     ],
     max_tokens: 512,
-    temperature: 0,
   };
 }
 export function deviceAgentHash(value: unknown) {

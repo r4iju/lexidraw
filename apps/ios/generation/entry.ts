@@ -9,6 +9,7 @@ import {
   validatePng,
 } from "../../lexidraw/src/lib/images/format";
 import { prepareLocalContinuation, finishLocalContinuation } from "./local";
+import { BYOK_TEXT_MODEL } from "../../lexidraw/src/lib/byok/text-model";
 import { prepareAutocomplete } from "../../lexidraw/src/lib/generation/autocomplete";
 import {
   fragmentAt,
@@ -30,19 +31,19 @@ Object.assign(globalThis, {
     });
   },
   nativeAutocompleteRequest(title: string, before: string, after: string) {
-    return JSON.stringify(
-      prepareAutocomplete({
+    return JSON.stringify({
+      ...prepareAutocomplete({
         title,
         before,
         after,
         config: {
           provider: "openrouter",
-          modelId: "openai/gpt-4.1-mini",
-          temperature: 0,
+          modelId: BYOK_TEXT_MODEL.model,
           maxOutputTokens: 64,
         },
       }),
-    );
+      reasoning: BYOK_TEXT_MODEL.reasoning,
+    });
   },
   nativeLocalAutocompleteRequest(title: string, before: string, after: string) {
     return JSON.stringify(prepareLocalContinuation({ title, before, after }));

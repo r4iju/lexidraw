@@ -20,6 +20,7 @@ import {
 } from "../images/contracts";
 import { z } from "zod";
 import { canonicalWav, compressionInspector } from "./audio-safety";
+import { BYOK_TEXT_MODEL } from "./text-model";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
@@ -239,13 +240,12 @@ export function createByokSession(
         Authorization: `Bearer ${active.key}`,
       },
       body: JSON.stringify({
-        model: "openai/gpt-4.1-mini",
+        ...BYOK_TEXT_MODEL,
         messages: [
           ...(system ? [{ role: "system", content: system }] : []),
           { role: "user", content: prompt },
         ],
         max_tokens: maxTokens,
-        temperature: 0,
       }),
     });
     try {
@@ -315,13 +315,12 @@ export function createByokSession(
             Authorization: `Bearer ${active.key}`,
           },
           body: JSON.stringify({
-            model: "openai/gpt-4.1-mini",
+            ...BYOK_TEXT_MODEL,
             messages: [
               { role: "system", content: input.system },
               ...input.messages,
             ],
             max_tokens: input.maxOutputTokens,
-            temperature: 0,
             stream: true,
           }),
         });
@@ -582,8 +581,7 @@ export function createByokSession(
         credential: reference,
         config: {
           provider: "openrouter",
-          modelId: "openai/gpt-4.1-mini",
-          temperature: 0,
+          modelId: BYOK_TEXT_MODEL.model,
           maxOutputTokens: 64,
         },
       },

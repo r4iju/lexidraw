@@ -3,15 +3,15 @@ import {
   prepareChatSelection,
   chatInclusionSummary,
 } from "../../lexidraw/src/lib/generation/chat";
+import { BYOK_TEXT_MODEL } from "../../lexidraw/src/lib/byok/text-model";
 export function nativeChatRequest(json: string) {
   const request = prepareChat(JSON.parse(json));
   return {
-    model: "openai/gpt-4.1-mini",
+    ...BYOK_TEXT_MODEL,
     messages: [
       { role: "system", content: request.system },
       ...request.messages,
     ],
-    temperature: 0,
     max_tokens: request.maxOutputTokens,
     stream: true,
   };

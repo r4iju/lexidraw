@@ -32,7 +32,19 @@ private final class ProviderProbe: URLProtocol, @unchecked Sendable {
   override class func canInit(with request: URLRequest) -> Bool { true }
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
   override func startLoading() {
-    Self.requests.append(request)
+    var seen = request
+    // URLSession hands a protocol the body as a stream.
+    if let stream = request.httpBodyStream {
+      stream.open()
+      defer { stream.close() }
+      var body = Data()
+      var buffer = [UInt8](repeating: 0, count: 4096)
+      while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+        body.append(contentsOf: buffer.prefix(count))
+      }
+      seen.httpBody = body
+    }
+    Self.requests.append(seen)
     if Self.hold { return }
     let headers = Self.status == 302 ? ["Location": "https://lexidraw.vercel.app/leak"] : [:]
     let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: headers)!
@@ -74,6 +86,12 @@ private final class DeviceKey: TokenStore, @unchecked Sendable {
     #expect(
       !String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("distinctive-fake-key"))
     #expect(request.value(forHTTPHeaderField: "Cookie") == nil)
+    let body = try #require(
+      try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any])
+    #expect(body["model"] as? String == "openai/gpt-6-luna")
+    // The model reasons unless told not to, and would spend all 64 tokens on it.
+    #expect(body["reasoning"] as? [String: String] == ["effort": "none"])
+    #expect(body["max_tokens"] as? Int == 64)
   }
   @Test(arguments: ["body", "header", "query", "encoded", "outside", "upload"])
   func appAndUploadEgressBlocksConfiguredKeysBeforeDispatch(channel: String) async throws {
