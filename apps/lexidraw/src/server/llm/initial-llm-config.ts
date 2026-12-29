@@ -2,7 +2,7 @@ import "server-only";
 
 import type { StoredLlmConfig } from "~/server/api/routers/config";
 import {
-  DEFAULT_OPENAI_AUTOCOMPLETE_MODEL_ID,
+  DEFAULT_GOOGLE_AUTOCOMPLETE_MODEL_ID,
   DEFAULT_OPENAI_CHAT_MODEL_ID,
 } from "~/lib/llm-models";
 
@@ -20,8 +20,8 @@ export const INITIAL_LLM_CONFIG_FOR_PUBLIC_RENDER: StoredLlmConfig = {
     maxOutputTokens: 100000,
   },
   autocomplete: {
-    provider: "openai",
-    modelId: DEFAULT_OPENAI_AUTOCOMPLETE_MODEL_ID,
+    provider: "google",
+    modelId: DEFAULT_GOOGLE_AUTOCOMPLETE_MODEL_ID,
     temperature: 0.3,
     maxOutputTokens: 500,
   },
