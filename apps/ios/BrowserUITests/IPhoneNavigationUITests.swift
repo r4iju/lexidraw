@@ -140,4 +140,123 @@ final class IPhoneNavigationUITests: XCTestCase {
     XCTAssertTrue(rectangle.exists, "Retry retains the edited canvas")
   }
 
+  func testReadAloudControlsNeverCoverTheTabs() throws {
+    guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Phone tab bar") }
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .portrait
+    let app = XCUIApplication()
+    app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+    app.launchEnvironment["BROWSER_SCENARIO"] = "listening"
+    app.launch()
+    XCTAssertTrue(app.buttons["Actions for Readme"].waitForExistence(timeout: 5))
+    app.buttons["Actions for Readme"].tap()
+    app.buttons["Listen"].tap()
+    XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
+
+    let stop = app.buttons["Stop Listening"]
+    var player: CGRect { app.buttons["Read aloud: Readme"].frame.union(stop.frame) }
+    func checkPlayer(on screen: String) {
+      XCTAssertTrue(stop.waitForExistence(timeout: 5), "The player stays on \(screen)")
+      let evidence = XCTAttachment(screenshot: app.screenshot())
+      evidence.name = "iphone-read-aloud-\(screen)"
+      evidence.lifetime = .keepAlways
+      add(evidence)
+      XCTAssertTrue(stop.isHittable, "The player can be stopped from \(screen)")
+      for tab in ["Library", "Shared", "Search"] {
+        XCTAssertFalse(
+          player.intersects(app.tabBars.buttons[tab].frame),
+          "The player must not cover \(tab) on \(screen)")
+      }
+    }
+
+    checkPlayer(on: "Library")
+    for tab in ["Shared", "Search", "Library"] {
+      app.tabBars.buttons[tab].tap()
+      XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5))
+      checkPlayer(on: tab)
+    }
+    // The player shows the same title, so name the file by its row.
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Readme, Document'")).firstMatch.tap()
+    XCTAssertTrue(app.buttons["Document options"].waitForExistence(timeout: 5))
+    checkPlayer(on: "a document")
+    app.navigationBars["Readme"].buttons["BackButton"].tap()
+    app.buttons["Projects"].tap()
+    app.staticTexts["A drawing with a wonderfully long title for our next adventure together"].tap()
+    let rectangle = app.segmentedControls.buttons["Rectangle"]
+    XCTAssertTrue(rectangle.waitForExistence(timeout: 5))
+    checkPlayer(on: "a drawing")
+    XCTAssertFalse(player.intersects(rectangle.frame), "The player must not cover the drawing tools")
+    stop.tap()
+    XCTAssertTrue(stop.waitForNonExistence(timeout: 5))
+  }
+
+  func testTheLastFileScrollsClearOfReadAloudControls() throws {
+    guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Phone listing") }
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .portrait
+    let app = XCUIApplication()
+    // Text this large makes the short fixture listing scroll.
+    app.launchArguments = [
+      "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+    ]
+    app.launchEnvironment["BROWSER_SCENARIO"] = "listening"
+    app.launch()
+    XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
+    let actions = app.buttons["Actions for Readme"]
+    for _ in 0..<4 where !(actions.exists && actions.isHittable) { app.swipeUp() }
+    actions.tap()
+    app.buttons["Listen"].tap()
+    let stop = app.buttons["Stop Listening"]
+    XCTAssertTrue(stop.waitForExistence(timeout: 5))
+    app.swipeUp()
+    app.swipeUp()
+    let evidence = XCTAttachment(screenshot: app.screenshot())
+    evidence.name = "iphone-read-aloud-last-file"
+    evidence.lifetime = .keepAlways
+    add(evidence)
+    let player = app.buttons["Read aloud: Readme"].frame.union(stop.frame)
+    XCTAssertLessThanOrEqual(actions.frame.maxY, player.minY, "The last file stays clear of the player")
+  }
+
+  func testDocumentThumbnailsKeepTheirLeftEdgeAndDrawingsStayCentred() throws {
+    guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Phone listing") }
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .portrait
+    let app = XCUIApplication()
+    app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+    app.launchEnvironment["BROWSER_SCENARIO"] = "thumbnails"
+    app.launch()
+    XCTAssertTrue(app.staticTexts["Page"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Sketch"].exists)
+
+    // The fixture picture is white with a red left edge. A thumbnail is 46
+    // points wide and ends 12 points before the title.
+    func isRed(_ title: String) throws -> Bool {
+      let spot = CGPoint(
+        x: app.staticTexts[title].frame.minX - 12 - 46 + 3,
+        y: app.buttons["Actions for \(title)"].frame.midY)
+      let screen = app.screenshot().image
+      let pixel = try XCTUnwrap(
+        screen.cgImage?.cropping(
+          to: CGRect(x: spot.x * screen.scale, y: spot.y * screen.scale, width: 1, height: 1)))
+      var rgba = [UInt8](repeating: 0, count: 4)
+      let context = try XCTUnwrap(
+        CGContext(
+          data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+          space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+      return rgba[0] > 180 && rgba[1] < 100 && rgba[2] < 100
+    }
+
+    let loaded = expectation(
+      for: NSPredicate { _, _ in (try? isRed("Page")) == true }, evaluatedWith: nil)
+    let result = XCTWaiter.wait(for: [loaded], timeout: 10)
+    let evidence = XCTAttachment(screenshot: app.screenshot())
+    evidence.name = "iphone-thumbnails"
+    evidence.lifetime = .keepAlways
+    add(evidence)
+    XCTAssertEqual(result, .completed, "A document picture keeps its left edge")
+    XCTAssertFalse(try isRed("Sketch"), "A drawing is centred in its picture")
+  }
 }

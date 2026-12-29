@@ -81,16 +81,20 @@ struct SearchStack: View {
     }
     return NavigationStack(path: path) {
       SearchView(search: search, reveal: reveal)
+        .nowPlayingRoom()
         .navigationDestination(for: Browser.Route.self) { route in
-          switch route {
-          case .trash: TrashView(session: session)
-          case .folder(let folder):
-            FolderView(session: session, folder: folder).id(folder.id)
-          case .searchFile(let result):
-            FileDestination(file: result)
-          case .file(let file):
-            FileDestination(file: file)
+          Group {
+            switch route {
+            case .trash: TrashView(session: session)
+            case .folder(let folder):
+              FolderView(session: session, folder: folder).id(folder.id)
+            case .searchFile(let result):
+              FileDestination(file: result)
+            case .file(let file):
+              FileDestination(file: file)
+            }
           }
+          .nowPlayingRoom()
         }
     }
     .environment(search.browser)

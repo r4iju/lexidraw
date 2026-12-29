@@ -240,6 +240,7 @@ struct BrowserView: View {
             column = .detail
           }
         })
+        .nowPlayingBar(listener, layout: .split)
       }
     }
     .tint(.ink)
@@ -262,7 +263,7 @@ struct BrowserView: View {
       arrangement = next
     }
     .fileActionPresenters(actions)
-    .nowPlayingBar(listener, layout: shownLayout)
+    .environment(listener)
     .onDisappear { listener.stop() }
     .environment(browser)
     .onChange(of: browser.reloads) { search.run() }
@@ -364,6 +365,7 @@ struct BrowserView: View {
     }
   }
 
+  /// Each tab holds the player: outside the tab view it would cover the tabs.
   private var phoneNavigation: some View {
     TabView(selection: Binding(get: { phoneSelection }, set: { requested in
       // SwiftUI updates its selected tab before an awaited save can finish.
@@ -372,13 +374,13 @@ struct BrowserView: View {
       phoneSelection = requested
     })) {
       Tab("Library", systemImage: "books.vertical", value: .library) {
-        stack(for: browser)
+        stack(for: browser).nowPlayingOverTab(listener)
       }
       Tab("Shared", systemImage: "person.2", value: .shared) {
-        stack(for: sharedBrowser)
+        stack(for: sharedBrowser).nowPlayingOverTab(listener)
       }
       Tab("Search", systemImage: "magnifyingglass", value: .search) {
-        searchStack
+        searchStack.nowPlayingOverTab(listener)
       }
     }
     .environment(\.phoneDrawingNavigation, fileNavigation)
@@ -463,16 +465,20 @@ struct BrowserView: View {
         }
       }
       .id(context.root)
+      .nowPlayingRoom()
       .navigationDestination(for: Browser.Route.self) { route in
-        switch route {
-        case .trash: TrashView(session: session)
-        case .folder(let folder):
-          FolderView(session: session, folder: folder).id(folder.id)
-        case .searchFile(let result):
-          FileDestination(file: result)
-        case .file(let file):
-          FileDestination(file: file)
+        Group {
+          switch route {
+          case .trash: TrashView(session: session)
+          case .folder(let folder):
+            FolderView(session: session, folder: folder).id(folder.id)
+          case .searchFile(let result):
+            FileDestination(file: result)
+          case .file(let file):
+            FileDestination(file: file)
+          }
         }
+        .nowPlayingRoom()
       }
     }
     .environment(context)
