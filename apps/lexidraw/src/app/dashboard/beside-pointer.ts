@@ -1,4 +1,6 @@
-import type { Modifier } from "@dnd-kit/core";
+import { Modifier } from "@dnd-kit/abstract";
+import type { DragDropManager } from "@dnd-kit/dom";
+import { signal } from "@dnd-kit/state";
 
 /** Between the pointer and the ghost, and between the ghost and the screen's edge. */
 const GAP = 12;
@@ -7,64 +9,84 @@ const FINGER_GAP = 28;
 
 type Size = { width: number; height: number };
 
-type Point = { clientX: number; clientY: number };
+type Point = { x: number; y: number };
 
-const isPoint = (value: unknown): value is Point =>
-  typeof value === "object" &&
-  value !== null &&
-  "clientX" in value &&
-  typeof value.clientX === "number" &&
-  "clientY" in value &&
-  typeof value.clientY === "number";
+/** The ghost's size; until it has been laid out, its widest and its height. */
+const chipSize = signal<Size>({ width: 256, height: 48 });
 
-const firstOf = (list: unknown): unknown =>
-  typeof list === "object" && list !== null && 0 in list ? list[0] : undefined;
-
-function startOf(event: Event | null): { x: number; y: number } | null {
-  if (!event) return null;
-  const point =
-    "touches" in event
-      ? (firstOf(event.touches) ??
-        ("changedTouches" in event ? firstOf(event.changedTouches) : undefined))
-      : event;
-  return isPoint(point) ? { x: point.clientX, y: point.clientY } : null;
+/** The ghost's ref: the size it is laid out at moves it, pointer still or not. */
+export function measureChip(chip: HTMLElement | null) {
+  if (chip) {
+    chipSize.value = { width: chip.offsetWidth, height: chip.offsetHeight };
+  }
 }
 
 /**
- * Holds the drag ghost of `chip`'s size beside the pointer rather than where
- * the dragged card was, so what the pointer is over, and its highlight, stay
- * in sight: below and right of a mouse, above a finger, and flipped to the
- * other side where the screen runs out.
+ * Where a drag ghost of `chip`'s size goes in `screen`: beside the pointer
+ * rather than where the dragged card was, so what the pointer is over, and its
+ * highlight, stay in sight. Below and right of a mouse, above a finger, and
+ * flipped to the other side where the screen runs out.
  */
-export function besidePointer(chip: Size | null): Modifier {
-  return ({ activatorEvent, activeNodeRect, transform, windowRect }) => {
-    const start = startOf(activatorEvent);
-    if (!chip || !start || !activeNodeRect || !windowRect) return transform;
-    const x = start.x + transform.x;
-    const y = start.y + transform.y;
-    const touch = activatorEvent !== null && "touches" in activatorEvent;
+export function besidePointer({
+  chip,
+  pointer,
+  touch,
+  screen,
+}: {
+  chip: Size;
+  pointer: Point;
+  touch: boolean;
+  screen: Size;
+}): Point {
+  const right = pointer.x + GAP;
+  const x =
+    right + chip.width <= screen.width - GAP
+      ? right
+      : Math.max(GAP, pointer.x - GAP - chip.width);
 
-    const right = x + GAP;
-    const left =
-      right + chip.width <= windowRect.width - GAP
-        ? right
-        : Math.max(GAP, x - GAP - chip.width);
+  const gap = touch ? FINGER_GAP : GAP;
+  const below = pointer.y + gap;
+  const above = pointer.y - gap - chip.height;
+  const y = touch
+    ? above >= GAP
+      ? above
+      : below
+    : below + chip.height <= screen.height - GAP
+      ? below
+      : above;
 
-    const gap = touch ? FINGER_GAP : GAP;
-    const below = y + gap;
-    const above = y - gap - chip.height;
-    const top = touch
-      ? above >= GAP
-        ? above
-        : below
-      : below + chip.height <= windowRect.height - GAP
-        ? below
-        : above;
+  return { x, y };
+}
 
-    return {
-      ...transform,
-      x: left - activeNodeRect.left,
-      y: top - activeNodeRect.top,
-    };
-  };
+/** Holds what the drag overlay shows beside the pointer. */
+export class BesidePointer extends Modifier<DragDropManager> {
+  // The overlay is laid over the card as it was when the drag began, and moves
+  // from there however the page scrolls.
+  private start: { event: Event | null; card: Point } | undefined;
+
+  override apply({
+    activatorEvent,
+    position,
+    source,
+    transform,
+  }: Parameters<Modifier<DragDropManager>["apply"]>[0]): Point {
+    const card: unknown = source?.element;
+    if (!(card instanceof Element)) return transform;
+    if (this.start?.event !== activatorEvent) {
+      const { left, top } = card.getBoundingClientRect();
+      this.start = { event: activatorEvent, card: { x: left, y: top } };
+    }
+    const from = this.start?.card;
+    if (!from) return transform;
+
+    const at = besidePointer({
+      chip: chipSize.value,
+      pointer: position.current,
+      touch:
+        activatorEvent instanceof PointerEvent &&
+        activatorEvent.pointerType === "touch",
+      screen: { width: window.innerWidth, height: window.innerHeight },
+    });
+    return { x: at.x - from.x, y: at.y - from.y };
+  }
 }

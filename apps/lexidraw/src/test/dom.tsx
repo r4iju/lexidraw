@@ -12,7 +12,10 @@ import { createRoot, type Root } from "react-dom/client";
  * The globals go in straight away rather than in `beforeAll`, so the file's
  * own top-level imports already see a document.
  */
-export function installDom(url = "https://app.test/") {
+export function installDom(
+  url = "https://app.test/",
+  alsoReplace: string[] = [],
+) {
   const dom = new JSDOM("<!doctype html><html><body></body></html>", {
     url,
     pretendToBeVisual: true,
@@ -25,7 +28,8 @@ export function installDom(url = "https://app.test/") {
     "navigator",
     "Event",
     "CustomEvent",
-  ] as const;
+    ...alsoReplace,
+  ];
   const saved = replaced.map((key) => [key, globals[key]] as const);
   const shimmed = Object.getOwnPropertyNames(win).filter(
     (key) => !(key in globals),
