@@ -46,10 +46,7 @@ provider access. Verify an authenticated, authorized provider smoke separately.
 `bun run test:corpus` loads and saves every document an account owns with
 both LexicalSwift and Lexical, and fails on any difference. It takes the
 token from `LEXIDRAW_TOKEN`, or else the CLI's in the Keychain, and the host
-from `LEXIDRAW_URL`. Failures name documents by id, never by content. In CI
-the **iOS** workflow runs it with the repository secret
-`LEXIDRAW_CORPUS_TOKEN`, a Lexidraw API token; without it the check is
-skipped.
+from `LEXIDRAW_URL`. Failures name documents by id, never by content.
 
 ## Differential fuzzer
 
