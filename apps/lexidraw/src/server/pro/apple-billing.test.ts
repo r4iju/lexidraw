@@ -17,6 +17,7 @@ async function fixture() {
   const dir = await mkdtemp(join(tmpdir(), "apple-billing-290-"));
   cleanup.push(dir);
   const client = createClient({ url: `file:${dir}/db` });
+  await client.execute("PRAGMA journal_mode=WAL");
   for (const name of [
     "0015_private_pro",
     "0016_pro_billing_events",

@@ -387,6 +387,7 @@ function gate() {
 test("authenticated duplicate execution charges persisted completion once even when the losing fence returns before winner settlement", async () => {
   const directory = await mkdtemp(join(tmpdir(), "pro-completion-race-"));
   const storage = createClient({ url: `file:${join(directory, "ledger.db")}` });
+  await storage.execute("PRAGMA journal_mode=WAL");
   const claimed = gate();
   const completed = gate();
   const releaseLoser = gate();
@@ -486,7 +487,8 @@ test("authenticated duplicate execution charges persisted completion once even w
       charged: 1750,
       result: "durable result",
     });
-    expect(await caller.status()).toMatchObject({
+    const settledStatus = await caller.status();
+    expect(settledStatus).toMatchObject({
       reservedSubcredits: 0,
       availableSubcredits: 999_998_250,
       history: [{ id: duplicate.id, state: "settled", charged: 1750 }],
@@ -506,9 +508,7 @@ test("authenticated duplicate execution charges persisted completion once even w
       expect(await recovery.execute("alice", duplicate.id, "hello")).toEqual(
         duplicate,
       );
-      expect(await recovery.ledger.status("alice")).toEqual(
-        await caller.status(),
-      );
+      expect(await recovery.ledger.status("alice")).toEqual(settledStatus);
     } finally {
       reopened.close();
     }
