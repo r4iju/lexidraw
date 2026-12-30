@@ -42,7 +42,7 @@
     "@packages/lexical-nodes": "workspace:*",
     "@packages/types": "workspace:*",
     "css-select": "6.0.0",
-    "cssstyle": "4.6.0",
+    "cssstyle": "6.2.0",
     "lexical": "^0.51.0",
     "postcss-safe-parser": "7.0.1",
     "rrweb-cssom": "0.8.0"
@@ -65,7 +65,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "typescript": "7.1.2",
-    "whatwg-url": "14.2.0",
+    "whatwg-url": "17.3.2",
     "zod": "^4.6.7"
   }
 }

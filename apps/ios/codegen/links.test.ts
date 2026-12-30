@@ -32,3 +32,7 @@ test("a raw string takes enough hashes that nothing in it ends or escapes it", (
 test("a raw string of lines is a multi-line literal", () => {
   expect(swiftRawString("a\nb")).toBe('#"""\na\nb\n"""#');
 });
+
+test("trailing spaces in scripts survive trimming the generated Swift source", () => {
+  expect(swiftRawString('a"# \nb')).toBe('##"""\na"#\\##u{20}\nb\n"""##');
+});
