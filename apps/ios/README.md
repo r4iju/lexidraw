@@ -6,6 +6,9 @@ project isn't committed. To point a build at a local server, build with
 built with `CODE_SIGNING_ALLOWED=NO` can't keep its token in the Keychain, so
 it can't sign in. The simulator's ad-hoc signing is enough.
 
+Use the Bun version pinned in the root package.json for codegen and tests.
+The link configuration test compares the bundled JavaScript byte for byte.
+
 LexicalSwift follows the Lexical version the web editor uses. To upgrade
 Lexical, see [Upgrading Lexical](../../docs/lexical-upgrade.md).
 
@@ -333,8 +336,8 @@ group has every build.
   `@packages/lexical-nodes/links`, which the web editor and the reference
   import and codegen bundles into `LinkConfiguration.swift` for LexicalSwift
   to run in JavaScriptCore. JavaScriptCore has no `URL`, so the reference
-  and the bundle carry whatwg-url's, the URL Standard's own, over the
-  `TextEncoder` and `TextDecoder` LexicalSwift defines.
+  and the bundle use whatwg-url's parser and serializer directly. LexicalSwift
+  supplies UTF-8 encoding and decoding.
 - The model's link and clipboard commands are the web's: `toggleLink` is
   `TOGGLE_LINK_COMMAND`, `editLink` is the floating link editor's save,
   and `copy`, `cut` and `paste` are rich text's.

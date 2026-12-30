@@ -1,5 +1,6 @@
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { nativeBytes } from "../codegen/native-bytes.js";
 
 const hooks = fileURLToPath(new URL("./structural-hooks.ts", import.meta.url));
 const nestedHooks = fileURLToPath(
@@ -12,6 +13,7 @@ const output = await Bun.build({
   minify: true,
   define: { "process.env.NODE_ENV": '"development"' },
   plugins: [
+    nativeBytes,
     {
       name: "original-structural-plugin-hooks",
       setup(build) {
