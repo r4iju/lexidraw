@@ -103,7 +103,6 @@ const env = createEnv({
     CF_ACCESS_CLIENT_SECRET: z.string().optional(),
     // Vercel Sandbox (optional; auto-available on Vercel via OIDC, or set manually for local/testing)
     VERCEL_OIDC_TOKEN: z.string().optional(),
-    VERCEL_TOKEN: z.string().optional(),
     VERCEL_TEAM_ID: z.string().optional(),
     VERCEL_PROJECT_ID: z.string().optional(),
   },
@@ -166,7 +165,6 @@ const env = createEnv({
     CF_ACCESS_CLIENT_ID: process.env.CF_ACCESS_CLIENT_ID,
     CF_ACCESS_CLIENT_SECRET: process.env.CF_ACCESS_CLIENT_SECRET,
     VERCEL_OIDC_TOKEN: process.env.VERCEL_OIDC_TOKEN,
-    VERCEL_TOKEN: process.env.VERCEL_TOKEN,
     VERCEL_TEAM_ID: process.env.VERCEL_TEAM_ID,
     VERCEL_PROJECT_ID: process.env.VERCEL_PROJECT_ID,
     NEXT_PUBLIC_CODE_MODE_RUNNER_URL:
