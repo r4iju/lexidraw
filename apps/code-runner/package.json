@@ -4,7 +4,7 @@
   "version": "0.0.1",
   "type": "module",
   "engines": {
-    "node": "22.x"
+    "node": "24.x"
   },
   "packageManager": "bun@1.4.5",
   "scripts": {
@@ -18,7 +18,7 @@
     "react-dom": "19.3.0"
   },
   "devDependencies": {
-    "@types/node": "^22.20.4",
+    "@types/node": "^24.13.6",
     "@types/react": "19.3.0",
     "typescript": "7.1.2"
   }
